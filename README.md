@@ -23,10 +23,11 @@ Early. tomoshibi cannot guide a telescope yet.
 | Running statistics for the Lowpass algorithms | `guiding_stats.cpp` | Ported in part |
 | PHD2 guide log reader and replay | format of `guidinglog.cpp` | Written; not a port |
 | Synthetic guide frames | none; original | `tomoshibi-synth` |
-| Calibration and the camera-to-mount transform | `scope.cpp`, `mount.cpp` | Not started |
+| The camera-to-mount transform, flips, and adjustment for declination, rotator and binning | `mount.cpp` | Ported, unit tested |
+| Calibration and its sanity checks | `scope.cpp` | Ported, tested end to end on synthetic frames |
+| A synthetic mount | none; original, covering what `gear_simulator.cpp` models | `tomoshibi-synth` |
 | The guide loop and multi-star guiding | `guider*.cpp` | Not started |
 | Backlash compensation, dither and settle | `backlash_comp.cpp`, `phdcontrol.cpp` | Not started |
-| A synthetic mount | `gear_simulator.cpp` | Not started |
 | Predictive PEC | `guide_algorithm_gaussian_process.cpp` | Not started |
 
 ## Checked against PHD2
@@ -58,17 +59,43 @@ Lowpass, Lowpass2 and the Z-filter have no PHD2 log to check against yet.
 Star measurement and star choice are checked against synthetic frames,
 not yet against PHD2 on the same frames.
 
+PHD2's test data has no calibration runs, so calibration is not yet
+checked against PHD2's own output.
+
 To replay a log of your own:
 
 ```sh
 cargo run --example replay_log -- PHD2_GuideLog_2026-01-02_200000.txt
 ```
 
+## Calibration on synthetic frames
+
+A synthetic mount moves the star under guide pulses, with backlash, drift,
+periodic error and seeing if asked. Each frame is rendered, the star is
+measured, and the calibrator chooses the next pulse. The tests check the
+angles and rates calibration recovers against the mount's true ones, then
+use the result to guide a displaced star back to its lock position. They
+cover:
+
+- an ideal mount, to within 1 degree and 3%
+- drift, periodic error and seeing, to within 4 degrees and 12%
+- Dec backlash, which is cleared before the Dec rate is measured
+- backlash too large to recover, which gives the little-South-movement
+  advisory
+- reversed RA or Dec wiring, which gives odd parity and still guides
+- a dead RA axis and a dead Dec axis, which fail as PHD2 fails
+- Dec guiding off, which skips the Dec calibration
+- skewed axes, which fail the orthogonality check, and the option to assume
+  perpendicular axes
+- a meridian flip and a slew to another declination, after which the
+  adjusted calibration still guides
+
 ## Crates
 
 - **`tomoshibi`**: the engine.
 - **`tomoshibi-synth`**: synthetic guide frames with known star positions,
-  from a seed. It contains no PHD2 code.
+  from a seed, and a synthetic mount with virtual time. It contains no PHD2
+  code.
 
 ## How the port is done
 
@@ -76,7 +103,7 @@ The port reproduces PHD2's behaviour before it improves on it. Each ported
 file names the PHD2 file and commit it came from, and documents any
 difference. PHD2 was read at commit 9174a18 (2026-11-16, 2.6.14dev1).
 
-Two behaviours that look odd are PHD2's and are kept:
+These behaviours look odd but are PHD2's, and are kept:
 
 - With the camera's saturation level unknown, a star whose three brightest
   pixels are nearly equal is reported as saturated.
@@ -85,6 +112,17 @@ Two behaviours that look odd are PHD2's and are kept:
   other setter.
 - Automatic star choice drops a peak whose brightness exactly equals one
   already kept.
+- Calibration checks its step count before adding to it, so 61 West or
+  North pulses go out before it gives up, not 60.
+- The image scale check after a binning change uses integer division, so a
+  change from binning 2 to 3 is not caught, though the rates are adjusted.
+
+Where the port differs from PHD2, the code says so. So far:
+
+- With Dec guiding off, calibration finishes on the frame after the East
+  moves; PHD2 finishes one frame later.
+- Calibration and the transform report advisories as values, where PHD2
+  shows alerts. The caller decides what to show.
 
 ## Build and test
 

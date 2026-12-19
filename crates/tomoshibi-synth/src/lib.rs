@@ -8,7 +8,12 @@
 //! Positions follow the guider's convention: `(3.0, 5.0)` is the centre of
 //! pixel `(3, 5)`.
 //!
+//! [`mount::SyntheticMount`] moves the star as a mount would, under guide
+//! pulses, drift, periodic error and seeing.
+//!
 //! This crate is original work and contains no PHD2 code.
+
+pub mod mount;
 
 /// A seeded random number generator (xoshiro256**).
 #[derive(Clone, Debug)]

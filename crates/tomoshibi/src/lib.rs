@@ -10,6 +10,11 @@
 //! - [`autofind::auto_find`], PHD2's automatic guide star choice.
 //! - [`algorithm`], the Identity, Hysteresis, ResistSwitch, Lowpass,
 //!   Lowpass2 and Z-filter guide algorithms.
+//! - [`transform::MountTransform`], PHD2's transform between camera and
+//!   mount coordinates, with its adjustments for a meridian flip,
+//!   declination, rotator and binning, and the guide pulse lengths.
+//! - [`calibration::Calibrator`], PHD2's calibration, given star positions
+//!   and answering with guide pulses, and its sanity checks.
 //! - [`guide_log`], a reader for PHD2 guide logs that replays them
 //!   through the algorithms, to check the port against PHD2's output.
 //! - [`stats::WindowedAxisStats`], the running statistics the Lowpass
@@ -21,10 +26,14 @@
 
 pub mod algorithm;
 pub mod autofind;
+pub mod calibration;
+pub mod direction;
 pub mod frame;
 pub mod guide_log;
 pub mod star;
 pub mod stats;
+pub mod transform;
 
+pub use direction::Direction;
 pub use frame::{FrameError, GuideFrame, Rect};
 pub use star::{FindMode, FindResult, Star};

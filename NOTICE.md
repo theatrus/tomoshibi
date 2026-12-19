@@ -20,13 +20,16 @@ copyright lines.
 | `crates/tomoshibi/src/algorithm/zfilter.rs` | `src/guide_algorithm_zfilter.cpp` | Ken Self |
 | `crates/tomoshibi/src/algorithm/zfilter_design.rs` | `src/zfilterfactory.cpp`, `src/zfilterfactory.h` (after mkfilter by A.J. Fisher) | Ken Self |
 | `crates/tomoshibi/src/autofind.rs` | `src/star.cpp`, `src/image_math.cpp` | Craig Stark; Bret McKee |
+| `crates/tomoshibi/src/transform.rs` | `src/mount.cpp`, `src/mount.h`, `src/point.h`, `src/image_math.h` | Bret McKee; Craig Stark; openphdguiding.org |
+| `crates/tomoshibi/src/calibration.rs` | `src/scope.cpp`, `src/scope.h` | Craig Stark; Bret McKee |
 
 PHD2's licence forbids using the names of its copyright holders or
 contributors to endorse or promote a product derived from it without
 written permission. tomoshibi states its origin and claims no endorsement.
 It is not PHD2, and the PHD2 developers do not support it.
 
-`crates/tomoshibi/src/guide_log.rs` is original work. It reads the file
+`crates/tomoshibi/src/direction.rs` and `crates/tomoshibi/src/guide_log.rs`
+are original work. `guide_log.rs` reads the file
 format that PHD2's `src/guidinglog.cpp` writes.
 
 `crates/tomoshibi/tests/data/phd2/` holds two guide logs copied unchanged

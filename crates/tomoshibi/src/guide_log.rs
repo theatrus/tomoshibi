@@ -110,14 +110,7 @@ pub enum MountKind {
     Ao,
 }
 
-/// A guide pulse direction.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Direction {
-    North,
-    South,
-    East,
-    West,
-}
+pub use crate::direction::Direction;
 
 /// One guide step: a frame with a star and the correction made.
 #[derive(Clone, Debug, PartialEq)]
