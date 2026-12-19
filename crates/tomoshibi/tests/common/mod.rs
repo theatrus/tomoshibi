@@ -115,6 +115,7 @@ impl Rig {
             coordinates: Some(tomoshibi::calibration::Coordinates { ra, dec }),
             pointing: Pointing {
                 declination: Some(p.declination.to_radians()),
+                right_ascension: Some((ra * 15.0).to_radians()),
                 pier_side: match p.side {
                     Side::East => PierSide::East,
                     Side::West => PierSide::West,

@@ -27,6 +27,18 @@ copyright lines.
 | `crates/tomoshibi/src/backlash.rs` | `src/backlash_comp.cpp`, `src/backlash_comp.h` | Bruce Waddington; Andy Galasso |
 | `crates/tomoshibi/src/dither.rs` | `src/myframe.cpp` | Craig Stark; Bret McKee |
 | `crates/tomoshibi/src/control.rs` | `src/phdcontrol.cpp`, `src/phdcontrol.h` | Andy Galasso |
+| `crates/tomoshibi/src/algorithm/gaussian_process/mod.rs` | `src/guide_algorithm_gaussian_process.cpp` | Max Planck Society |
+
+PHD2's Gaussian-process code in `contributions/MPI_IS_gaussian_process/`
+is copyright Max Planck Society, written by Edgar D. Klenske, Stephan
+Wenninger and Raffi Enficiaud, and carries its own BSD 3-Clause licence,
+in `LICENSES/MPI-IS-GP.txt`.
+
+| tomoshibi file | PHD2 source | Copyright holder |
+|---|---|---|
+| `crates/tomoshibi/src/algorithm/gaussian_process/gp_guider.rs` | `contributions/MPI_IS_gaussian_process/src/gaussian_process_guider.cpp` | Max Planck Society |
+| `crates/tomoshibi/src/algorithm/gaussian_process/gp.rs` | `contributions/MPI_IS_gaussian_process/src/gaussian_process.cpp`, `src/covariance_functions.cpp` | Max Planck Society |
+| `crates/tomoshibi/src/algorithm/gaussian_process/math.rs` | `contributions/MPI_IS_gaussian_process/tools/math_tools.cpp` | Max Planck Society |
 
 PHD2's licence forbids using the names of its copyright holders or
 contributors to endorse or promote a product derived from it without
@@ -37,8 +49,11 @@ It is not PHD2, and the PHD2 developers do not support it.
 are original work. `guide_log.rs` reads the file
 format that PHD2's `src/guidinglog.cpp` writes.
 
-`crates/tomoshibi/tests/data/phd2/` holds two guide logs copied unchanged
-from PHD2's `contributions/MPI_IS_gaussian_process/tests/gaussian_process/`.
+`crates/tomoshibi/tests/data/phd2/` holds guide logs and data copied
+unchanged from PHD2's `contributions/MPI_IS_gaussian_process/tests/gaussian_process/`:
+`performance_dataset01.txt`, `02`, `03`, `07` and `08`, and `dataset01.csv`
+to `dataset03.csv`. `crates/tomoshibi/tests/ppec_phd2.rs` ports that
+folder's `gp_guider_test.cpp` and `guide_performance_test.cpp`.
 Their licence, from that folder's README (copyright Max Planck Society), is
 in `LICENSES/PHD2-MPI-IS-GP.txt`.
 

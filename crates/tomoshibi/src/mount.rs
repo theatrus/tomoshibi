@@ -26,7 +26,7 @@
 //! adds Dec backlash compensation, when that is on. The caller sends the
 //! pulses.
 
-use crate::algorithm::{GuideAlgorithm, Hysteresis, ResistSwitch};
+use crate::algorithm::{AlgorithmContext, GuideAlgorithm, Hysteresis, ResistSwitch};
 use crate::backlash::{BacklashComp, BlcMove};
 use crate::calibration::DecGuideMode;
 use crate::direction::Direction;
@@ -169,6 +169,10 @@ pub struct GuideMountSettings {
     pub dec_compensation: bool,
     /// The mount's Dec axis does not reverse at a meridian flip.
     pub dec_flip_required: bool,
+    /// The RA guide speed as a multiple of the sidereal rate, when the
+    /// mount reports it. Predictive PEC turns dithers into gear time with
+    /// it; PHD2 takes 1 when it is unknown.
+    pub ra_guide_speed: Option<f64>,
 }
 
 impl Default for GuideMountSettings {
@@ -179,6 +183,7 @@ impl Default for GuideMountSettings {
             dec_guide_mode: DecGuideMode::Auto,
             dec_compensation: true,
             dec_flip_required: false,
+            ra_guide_speed: None,
         }
     }
 }
@@ -349,6 +354,33 @@ impl GuideMount {
 
     pub fn mount_to_camera(&self, mount: Point) -> Option<Point> {
         self.transform.as_ref().map(|t| t.mount_to_camera(mount))
+    }
+
+    /// Passes a frame's time, exposure, guide star SNR and pointing to
+    /// both algorithms, with the RA gear rate from the calibration, as
+    /// PHD2's Predictive PEC reads them.
+    pub fn set_algorithm_context(
+        &mut self,
+        time_ms: u64,
+        exposure_ms: u32,
+        snr: f64,
+        pointing: &Pointing,
+    ) {
+        let speed = self
+            .settings
+            .ra_guide_speed
+            .filter(|s| *s > 0.0)
+            .unwrap_or(1.0);
+        let ctx = AlgorithmContext {
+            time_ms,
+            exposure_ms,
+            snr,
+            ra_gear_rate: self.transform.as_ref().map(|t| 1000.0 * t.x_rate() / speed),
+            right_ascension: pointing.right_ascension,
+            pier_side: pointing.pier_side,
+        };
+        self.x_algorithm.set_context(&ctx);
+        self.y_algorithm.set_context(&ctx);
     }
 
     pub fn notify_guiding_started(&mut self) {

@@ -35,7 +35,7 @@ guided a real telescope.
 | Dec backlash compensation and its pulse adjustment | `backlash_comp.cpp` | Ported, unit tested and tested end to end |
 | Lock position shift for comets | `guider.cpp`, `point.h` | Ported, tested end to end on synthetic frames |
 | Backlash measurement, from the Guiding Assistant | `backlash_comp.cpp` | Ported, unit tested and tested end to end |
-| Predictive PEC | `guide_algorithm_gaussian_process.cpp` | Not started |
+| Predictive PEC, the Gaussian-process guide algorithm | `guide_algorithm_gaussian_process.cpp`, `contributions/MPI_IS_gaussian_process/` | Ported; passes PHD2's own tests, and tested end to end on synthetic frames |
 
 ## Checked against PHD2
 
@@ -68,6 +68,20 @@ not yet against PHD2 on the same frames.
 
 PHD2's test data has no calibration runs, so calibration is not yet
 checked against PHD2's own output.
+
+### Predictive PEC against PHD2's tests
+
+PHD2's Gaussian-process code comes with its own tests, and they are ported
+with their data: finding a sine's period, interpolating it, on uneven
+times, and on a real log (483 s); predicting a sine, through a short-term
+disturbance, and a linear drift; smoothing the period estimate; and a log
+that once gave a NaN. All pass with PHD2's tolerances.
+
+PHD2 also replays eight recorded guide logs, rebuilding the model from
+the log up to each frame, and requires its RMS to beat Hysteresis. The
+port beats it on all eight: by 1.6%, 0.3%, 9.1%, 6.1%, 3.8%, 2.8%, 7.7%
+and 6.1%. Five of the logs are kept as tests; the three largest were run
+once from PHD2's tree.
 
 To replay a log of your own:
 
@@ -163,6 +177,24 @@ on an ideal axis: PHD2 counts a South step of 90% of the North step as
 moving, so it reads low by design and calls the result a seed for
 compensation. With 0.2 arc-seconds of seeing it reads 2.3 to 3.5 px.
 
+## Predictive PEC on synthetic frames
+
+The synthetic mount is given 15 arc-seconds (10 px) of periodic error over
+480 s and 0.3 arc-seconds of seeing, and guided for 1200 s from PHD2's
+default period of 200 s.
+
+| | Hysteresis | Predictive PEC |
+|---|---|---|
+| RA RMS over the next 600 s, seeds 1 to 5 | 0.19 to 0.20 px | 0.12 to 0.15 px |
+| RA error after losing the star for 12 s where the error changes fastest, seeds 1 to 6 | 1.5 to 1.8 px | 0.01 to 0.61 px |
+
+With the star lost, Predictive PEC keeps correcting from its prediction,
+as in PHD2; Hysteresis makes no move. After a 5 px dither the model is
+kept, and guiding settles in 5 frames and returns to 0.11 to 0.14 px.
+
+With 0.8 arc-seconds of seeing the gain is smaller: 0.30 to 0.35 px
+against 0.35 to 0.39 px, and even on one seed of five.
+
 ## Crates
 
 - **`tomoshibi`**: the engine.
@@ -189,6 +221,14 @@ These behaviours look odd but are PHD2's, and are kept:
   North pulses go out before it gives up, not 60.
 - The image scale check after a binning change uses integer division, so a
   change from binning 2 to 3 is not caught, though the rates are adjusted.
+- Predictive PEC averages its data onto 5 s cells counted from the start of
+  the model and keeps only the first 2048. After about 2.8 hours without a
+  reset it stops learning from new data. Once its raw buffer of 8192
+  frames wraps, the cells before the oldest frame are filled by
+  interpolating from zero.
+- Predictive PEC chooses the data to fit around a time that leaves out
+  the gear time a dither added, though the data and the prediction
+  include it.
 
 Where the port differs from PHD2, the code says so. So far:
 
@@ -212,8 +252,20 @@ Where the port differs from PHD2, the code says so. So far:
 - Random dithers come from a seeded generator, so a run can be repeated.
 - PHD2's sticky lock position option, adaptive optics and second mount
   are not ported.
-- Lock shift and the backlash measurement take time from the frames,
-  where PHD2 reads the clock.
+- Lock shift, the backlash measurement and Predictive PEC take time from
+  the frames, where PHD2 reads the clock. Predictive PEC takes the time
+  guiding stopped from the last frame.
+- Predictive PEC gets the frame's time, exposure, star SNR, RA rate and
+  pointing through a call on every algorithm each frame, where PHD2's
+  reads them from its globals.
+- Predictive PEC's matrix solver and FFT are written out in place of
+  Eigen's. The solver follows Eigen's pivoted LDLT; results differ from
+  PHD2's by rounding.
+- When a dither over-runs Predictive PEC's grid on a frame with no star,
+  PHD2's model throws and the exception escapes; the port resets the
+  model and makes no correction.
+- Predictive PEC needs the RA guide speed to turn a dither into gear time.
+  Without a calibration the port takes a dither as no shift.
 
 ## Build and test
 
@@ -225,7 +277,8 @@ cargo clippy --workspace --all-targets -- -D warnings
 ## Licence
 
 BSD 3-Clause; see `LICENSE`. The ported code remains under the copyright of
-PHD2's authors, whose licence texts are in `LICENSES/PHD2.txt`. The two PHD2
-guide logs used as test data are under the licence in
-`LICENSES/PHD2-MPI-IS-GP.txt`. `NOTICE.md` lists each ported file with its
-source and copyright holders.
+PHD2's authors, whose licence texts are in `LICENSES/PHD2.txt`. The
+Gaussian-process code PHD2 took from the Max Planck Society is under the
+licence in `LICENSES/MPI-IS-GP.txt`. The PHD2 guide logs and data used as
+test data are under the licence in `LICENSES/PHD2-MPI-IS-GP.txt`.
+`NOTICE.md` lists each ported file with its source and copyright holders.

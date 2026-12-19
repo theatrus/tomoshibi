@@ -9,7 +9,7 @@
 //! - [`star::find`], PHD2's guide star measurement.
 //! - [`autofind::auto_find`], PHD2's automatic guide star choice.
 //! - [`algorithm`], the Identity, Hysteresis, ResistSwitch, Lowpass,
-//!   Lowpass2 and Z-filter guide algorithms.
+//!   Lowpass2, Z-filter and Predictive PEC guide algorithms.
 //! - [`transform::MountTransform`], PHD2's transform between camera and
 //!   mount coordinates, with its adjustments for a meridian flip,
 //!   declination, rotator and binning, and the guide pulse lengths.
@@ -19,7 +19,10 @@
 //!   lost stars, the mass and jump checks, and multi-star guiding.
 //! - [`mount::GuideMount`], PHD2's guide step: the algorithms, the pulse
 //!   limits, the Dec guide mode and backlash compensation.
-//! - [`backlash::BacklashComp`], PHD2's Dec backlash compensation.
+//! - [`backlash::BacklashComp`], PHD2's Dec backlash compensation, and
+//!   [`backlash::BacklashMeasurement`], the Guiding Assistant's
+//!   measurement of it.
+//! - Lock position shift for comets, in [`guider::Guider`].
 //! - [`dither::Ditherer`], PHD2's random and spiral dithers.
 //! - [`control::Controller`], PHD2's guide and dither requests, which wait
 //!   for guiding to settle.

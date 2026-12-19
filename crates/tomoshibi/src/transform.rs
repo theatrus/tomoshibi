@@ -198,6 +198,9 @@ impl Calibration {
 pub struct Pointing {
     /// Declination in radians, when known.
     pub declination: Option<f64>,
+    /// Right ascension in radians, when known. Predictive PEC uses it to
+    /// keep its model across a pause in guiding.
+    pub right_ascension: Option<f64>,
     pub pier_side: PierSide,
     /// Rotator angle in degrees, when known.
     pub rotator_angle: Option<f64>,
@@ -208,6 +211,7 @@ impl Default for Pointing {
     fn default() -> Self {
         Self {
             declination: None,
+            right_ascension: None,
             pier_side: PierSide::Unknown,
             rotator_angle: None,
             binning: 1,

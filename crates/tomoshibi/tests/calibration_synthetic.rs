@@ -88,6 +88,7 @@ impl Rig {
         let p = self.mount.params();
         Pointing {
             declination: Some(p.declination.to_radians()),
+            right_ascension: None,
             pier_side: match p.side {
                 Side::East => PierSide::East,
                 Side::West => PierSide::West,

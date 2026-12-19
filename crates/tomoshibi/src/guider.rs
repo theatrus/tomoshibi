@@ -1053,6 +1053,11 @@ impl Guider {
         }
 
         let position = self.update_current_position(frame, ctx, mount, &mut report);
+        let snr = match (&position, self.primary) {
+            (Ok(()), Some(star)) => star.snr,
+            _ => 0.0,
+        };
+        mount.set_algorithm_context(ctx.time_ms, ctx.exposure_ms, snr, &ctx.pointing);
         if let Err(result) = position {
             report.events.push(GuiderEvent::StarLost(result));
             match self.state {

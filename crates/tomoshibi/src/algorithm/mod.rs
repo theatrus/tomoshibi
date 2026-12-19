@@ -12,9 +12,15 @@
 //! or dithers. The trait keeps PHD2's default responses, which clear the
 //! history on a stop, a resume, a dither and guiding being turned back on.
 //!
+//! Predictive PEC needs the frame's time, exposure and star, the RA rate
+//! and where the scope points; the mount passes these to every algorithm
+//! each frame through [`GuideAlgorithm::set_context`], and the others
+//! ignore them.
+//!
 //! Settings follow PHD2's rules. A setter returns `false` when it refuses a
 //! value, and then applies the fallback PHD2 applies.
 
+pub mod gaussian_process;
 mod hysteresis;
 mod identity;
 mod lowpass;
@@ -23,12 +29,46 @@ mod resist_switch;
 mod zfilter;
 pub mod zfilter_design;
 
+pub use gaussian_process::PredictivePec;
 pub use hysteresis::Hysteresis;
 pub use identity::Identity;
 pub use lowpass::Lowpass;
 pub use lowpass2::Lowpass2;
 pub use resist_switch::ResistSwitch;
 pub use zfilter::ZFilter;
+
+use crate::transform::PierSide;
+
+/// What a frame tells the algorithms besides the error.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct AlgorithmContext {
+    /// When the frame was taken, in milliseconds on any steady clock.
+    pub time_ms: u64,
+    /// The exposure length, which Predictive PEC predicts across.
+    pub exposure_ms: u32,
+    /// The guide star's signal-to-noise ratio; zero with no star.
+    pub snr: f64,
+    /// Pixels the RA axis moves per second of sidereal gear time: the RA
+    /// guide rate over the guide speed as a multiple of sidereal. `None`
+    /// without a calibration.
+    pub ra_gear_rate: Option<f64>,
+    /// Right ascension in radians, when the mount reports it.
+    pub right_ascension: Option<f64>,
+    pub pier_side: PierSide,
+}
+
+impl Default for AlgorithmContext {
+    fn default() -> Self {
+        Self {
+            time_ms: 0,
+            exposure_ms: 1000,
+            snr: 0.0,
+            ra_gear_rate: None,
+            right_ascension: None,
+            pier_side: PierSide::Unknown,
+        }
+    }
+}
 
 /// One axis's guide algorithm.
 pub trait GuideAlgorithm {
@@ -46,6 +86,11 @@ pub trait GuideAlgorithm {
     fn min_move(&self) -> f64 {
         -1.0
     }
+
+    /// The frame's time, exposure, star and pointing, given before
+    /// [`result`](Self::result) or [`deduce_result`](Self::deduce_result)
+    /// each frame. Only Predictive PEC uses it.
+    fn set_context(&mut self, _ctx: &AlgorithmContext) {}
 
     /// The correction to make when there is no measurement, because the
     /// star was lost or guiding is paused. Zero for every algorithm but

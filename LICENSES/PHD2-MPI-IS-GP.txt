@@ -1,4 +1,4 @@
-Licence of the PHD2 guide logs in crates/tomoshibi/tests/data/phd2/.
+Licence of the PHD2 guide logs and data in crates/tomoshibi/tests/data/phd2/.
 They are copied unchanged from PHD2, contributions/MPI_IS_gaussian_process/
 tests/gaussian_process/, at commit 9174a18. That folder's README states:
 
