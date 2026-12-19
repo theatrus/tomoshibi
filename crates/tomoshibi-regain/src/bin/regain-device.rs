@@ -22,6 +22,8 @@ fn main() -> anyhow::Result<()> {
         ("zwo", "camera-sdk") => regain_zwo::asi::sdk::run(args),
         ("zwo", "camera-direct") => regain_zwo::asi::direct::run(args),
         ("qhy", "camera-sdk") => regain_qhy::sdk::run(args),
+        // regain builds the SDK-free QHY backend only on Windows.
+        #[cfg(windows)]
         ("qhy", "camera-direct") => regain_qhy::direct::run(args),
         _ => anyhow::bail!("Usage: regain-device zwo|qhy camera-sdk|camera-direct [arguments]"),
     }
