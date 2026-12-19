@@ -102,6 +102,13 @@ impl GuideAlgorithm for Lowpass {
         "Lowpass"
     }
 
+    fn settings_summary(&self) -> String {
+        format!(
+            "Slope weight = {:.3}, Minimum move = {:.3}\n",
+            self.slope_weight, self.min_move
+        )
+    }
+
     fn result(&mut self, input: f64) -> f64 {
         // The median covers eleven entries and the fit the newest ten, as
         // in the original algorithm.

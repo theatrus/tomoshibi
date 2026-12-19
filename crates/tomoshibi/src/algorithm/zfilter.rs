@@ -114,6 +114,16 @@ impl GuideAlgorithm for ZFilter {
         "ZFilter"
     }
 
+    fn settings_summary(&self) -> String {
+        format!(
+            "Type={}-{}, Exp-factor={:.1}, Minimum move = {:.3}\n",
+            self.filter.design.name(),
+            self.filter.order,
+            self.filter.corner / 4.0,
+            self.min_move
+        )
+    }
+
     fn result(&mut self, input: f64) -> f64 {
         let n = self.xv.len();
 

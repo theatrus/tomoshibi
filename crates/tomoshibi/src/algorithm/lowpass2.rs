@@ -95,6 +95,13 @@ impl GuideAlgorithm for Lowpass2 {
         "Lowpass2"
     }
 
+    fn settings_summary(&self) -> String {
+        format!(
+            "Aggressiveness = {:.3}, Minimum move = {:.3}\n",
+            self.aggressiveness, self.min_move
+        )
+    }
+
     fn result(&mut self, input: f64) -> f64 {
         let t = f64::from(self.time_base);
         self.time_base += 1;

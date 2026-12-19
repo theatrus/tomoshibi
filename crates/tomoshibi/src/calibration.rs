@@ -254,6 +254,22 @@ pub struct Calibrator {
     details: CalibrationDetails,
     advisories: Vec<CalibrationAdvisory>,
     log: Vec<CalibrationStep>,
+    axis_results: Vec<AxisResult>,
+}
+
+/// One axis's calibration finishing, as PHD2 logs it: "West calibration
+/// complete. Angle = ..., Rate = ..., Parity = ...".
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct AxisResult {
+    /// West for RA, North for Dec.
+    pub direction: Direction,
+    /// Radians.
+    pub angle: f64,
+    /// Pixels per millisecond.
+    pub rate: f64,
+    pub parity: GuideParity,
+    /// How many entries of [`Calibrator::log`] came before it.
+    pub after_steps: usize,
 }
 
 impl Calibrator {
@@ -292,6 +308,7 @@ impl Calibrator {
             details: CalibrationDetails::default(),
             advisories: Vec::new(),
             log: Vec::new(),
+            axis_results: Vec::new(),
         }
     }
 
@@ -302,6 +319,11 @@ impl Calibrator {
     /// The calibration steps as PHD2 writes them to its guide log.
     pub fn log(&self) -> &[CalibrationStep] {
         &self.log
+    }
+
+    /// Each axis's result as it finished, in order.
+    pub fn axis_results(&self) -> &[AxisResult] {
+        &self.axis_results
     }
 
     /// Whether the calibrator is still running.
@@ -394,6 +416,13 @@ impl Calibrator {
                     }
 
                     self.ra_steps = self.steps;
+                    self.axis_results.push(AxisResult {
+                        direction: Direction::West,
+                        angle: self.x_angle,
+                        rate: self.x_rate,
+                        parity: self.ra_parity,
+                        after_steps: self.log.len(),
+                    });
 
                     // return in the longest pulses that will not lose the
                     // star or exceed the maximum
@@ -579,6 +608,13 @@ impl Calibrator {
                             self.dec_parity = GuideParity::Odd;
                         }
                     }
+                    self.axis_results.push(AxisResult {
+                        direction: Direction::North,
+                        angle: self.y_angle,
+                        rate: self.y_rate,
+                        parity: self.dec_parity,
+                        after_steps: self.log.len(),
+                    });
 
                     self.recenter_remaining = self.steps * step_ms;
                     self.recenter_duration = if self.settings.fast_recenter {

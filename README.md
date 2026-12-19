@@ -23,6 +23,7 @@ guided a real telescope.
 | Z-filter and its filter design | `guide_algorithm_zfilter.cpp`, `zfilterfactory.cpp` | Ported, unit tested |
 | Running statistics and filters | `guiding_stats.cpp` | Ported, unit tested |
 | PHD2 guide log reader and replay | format of `guidinglog.cpp` | Written; not a port |
+| PHD2 guide log writer, with the settings summaries in its headers | `guidinglog.cpp`, and `GetSettingsSummary` in `myframe.cpp`, `camera.cpp`, `mount.cpp`, `scope.cpp`, `guider_multistar.cpp` and the algorithms | Ported; its logs read back and replay exactly, tested end to end on synthetic frames |
 | Synthetic guide frames | none; original | `tomoshibi-synth` |
 | The camera-to-mount transform, flips, and adjustment for declination, rotator and binning | `mount.cpp` | Ported, unit tested |
 | Calibration and its sanity checks | `scope.cpp` | Ported, tested end to end on synthetic frames |
@@ -227,6 +228,28 @@ Run on with 4 px of Dec slack, the assistant's backlash measurement reads
 assistant recommends 570 ms of compensation, which it can set on the
 mount.
 
+## Guide logs from synthetic guiding
+
+The log writer follows the guider's reports and writes what PHD2 writes:
+a header for each calibration and each stretch of guiding, the
+calibration steps and each axis's result, a row for every guide step and
+dropped frame, and notes for dithers and settling. The
+`synthetic_guide_log` example calibrates, guides for ten minutes with a
+dither and a passing cloud, and writes the log:
+
+```sh
+cargo run --example synthetic_guide_log -- synthetic_GuideLog.txt
+cargo run --example replay_log -- synthetic_GuideLog.txt
+```
+
+The crate's reader takes back the header settings, the calibration steps
+and every row. Replayed through the guide algorithms with the settings the
+header states, all 296 steps on each axis match the logged corrections to
+within 0.0015 px. Over other seeds a step can differ where the log's
+three decimal places put an offset exactly on a threshold, the minimum
+move or ResistSwitch's fast switch at three times it, as in PHD2's own
+logs; the tests allow that and nothing else.
+
 ## Crates
 
 - **`tomoshibi`**: the engine.
@@ -269,6 +292,8 @@ These behaviours look odd but are PHD2's, and are kept:
 - The Guiding Assistant times its Dec drift fit in whole seconds.
 - PHD2's statistics never count the change from the first entry to the
   second in an axis's largest jump.
+- A guide log header in multi-star mode starts the line after the guider
+  summary with a space.
 
 Where the port differs from PHD2, the code says so. So far:
 
@@ -316,6 +341,14 @@ Where the port differs from PHD2, the code says so. So far:
 - PHD2 turns subframes off for the assistant's backlash measurement and
   changes the variable delay; capture is the caller's, so the port leaves
   both to it.
+- The guide log's first line names the program that wrote it, not PHD2.
+  PHD2 Log Viewer takes no notice of that line.
+- PHD2 writes a log header's altitude and azimuth from unset values when
+  the site is unknown; the port writes them as unknown.
+- The log writer writes to whatever the caller gives it and takes the
+  local time as text. Naming the file, appending to the day's log and
+  deleting an empty one are the caller's; `LogSummary::read` and
+  `continue_summary` carry the counts on when appending, as PHD2 does.
 
 ## Build and test
 

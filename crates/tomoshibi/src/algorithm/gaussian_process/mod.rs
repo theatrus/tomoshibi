@@ -305,6 +305,37 @@ impl GuideAlgorithm for PredictivePec {
         "Predictive PEC"
     }
 
+    fn settings_summary(&self) -> String {
+        let h = self.hyperparameters();
+        format!(
+            "Control gain = {:.3}\n\
+             Prediction gain = {:.3}\n\
+             Minimum move = {:.3}\n\
+             Hyperparameters\n\
+             \tLength scale long range SE kernel = {:.3}\n\
+             \tSignal variance long range SE kernel = {:.3}\n\
+             \tLength scale periodic kernel = {:.3}\n\
+             \tSignal variance periodic kernel = {:.3}\n\
+             \tLength scale short range SE kernel = {:.3}\n\
+             \tSignal variance short range SE kernel = {:.3}\n\
+             \tPeriod length periodic kernel = {:.3}\n\
+             \tFFT called after = {:.3} worm cycles\n\
+             \tAuto-adjust period length = {}\n",
+            self.control_gain(),
+            self.prediction_gain(),
+            PredictivePec::min_move(self),
+            h.se0k_length_scale,
+            h.se0k_signal_variance,
+            h.pk_length_scale,
+            h.pk_signal_variance,
+            h.se1k_length_scale,
+            h.se1k_signal_variance,
+            h.pk_period_length,
+            self.period_lengths_period_estimation(),
+            if self.compute_period() { "On" } else { "Off" }
+        )
+    }
+
     fn set_context(&mut self, ctx: &AlgorithmContext) {
         self.context = *ctx;
     }

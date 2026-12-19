@@ -41,7 +41,7 @@ pub const UNCALIBRATED_RATE: f64 = 123e4;
 pub const DEC_COMP_LIMIT: f64 = PI / 2.0 * 2.0 / 3.0;
 
 /// A point or vector in camera pixels.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Point {
     pub x: f64,
     pub y: f64,

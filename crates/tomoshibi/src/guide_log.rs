@@ -16,7 +16,8 @@ use crate::algorithm::{GuideAlgorithm, Hysteresis, Lowpass, Lowpass2, ResistSwit
 /// A parsed guide log file.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct GuideLog {
-    /// The `PHD2 version ...` line, when the file has one.
+    /// The first line, `PHD2 version ..., Log version ...` or another
+    /// program's line like it, when the file has one.
     pub version_line: Option<String>,
     pub sessions: Vec<GuideSession>,
     pub calibrations: Vec<CalibrationRun>,
@@ -217,7 +218,9 @@ impl GuideLog {
 
             match section {
                 Section::Outside => {
-                    if line.starts_with("PHD2 version") && log.version_line.is_none() {
+                    if log.version_line.is_none()
+                        && (line.starts_with("PHD2 version") || line.contains(", Log version "))
+                    {
                         log.version_line = Some(line.to_string());
                     }
                 }

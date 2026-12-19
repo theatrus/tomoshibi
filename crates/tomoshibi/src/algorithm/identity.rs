@@ -25,6 +25,10 @@ impl GuideAlgorithm for Identity {
         "Identity"
     }
 
+    fn log_name(&self) -> &'static str {
+        "None"
+    }
+
     fn result(&mut self, input: f64) -> f64 {
         input
     }

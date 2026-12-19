@@ -31,6 +31,8 @@
 //!   for guiding to settle.
 //! - [`guide_log`], a reader for PHD2 guide logs that replays them
 //!   through the algorithms, to check the port against PHD2's output.
+//! - [`log_writer::GuideLogWriter`], PHD2's guide log writer, whose logs
+//!   PHD2 Log Viewer and [`guide_log`] read.
 //! - [`stats`], the running statistics and filters the Lowpass
 //!   algorithms, the multi-star guider and the Guiding Assistant use.
 //!
@@ -49,6 +51,7 @@ pub mod dither;
 pub mod frame;
 pub mod guide_log;
 pub mod guider;
+pub mod log_writer;
 pub mod mount;
 pub mod star;
 pub mod stats;

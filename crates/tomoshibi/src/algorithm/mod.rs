@@ -75,6 +75,20 @@ pub trait GuideAlgorithm {
     /// PHD2's name for the algorithm.
     fn name(&self) -> &'static str;
 
+    /// The name PHD2 writes in its guide log header and settings, as its
+    /// `GuideAlgorithmName`: "None" for Identity, "Resist Switch" for
+    /// ResistSwitch, and otherwise [`name`](Self::name).
+    fn log_name(&self) -> &'static str {
+        self.name()
+    }
+
+    /// The settings as PHD2 writes them after the name in its guide log
+    /// header, as its `GetSettingsSummary`, ending in a new line. Empty
+    /// for an algorithm without settings.
+    fn settings_summary(&self) -> String {
+        String::new()
+    }
+
     /// Returns the correction for this frame's error and updates history.
     fn result(&mut self, input: f64) -> f64;
 

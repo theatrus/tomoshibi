@@ -395,6 +395,8 @@ pub struct Guider {
     lock: Option<Point>,
     secondaries: Vec<Secondary>,
     calibrator: Option<Calibrator>,
+    /// The calibrator that ran last, kept for its log.
+    last_calibrator: Option<Calibrator>,
     calibration_settings: CalibrationSettings,
     mass_checker: MassChecker,
     distance_checker: DistanceChecker,
@@ -465,6 +467,7 @@ impl Guider {
             lock: None,
             secondaries: Vec::new(),
             calibrator: None,
+            last_calibrator: None,
             calibration_settings: CalibrationSettings::default(),
             mass_checker: MassChecker::new(),
             distance_checker: DistanceChecker::new(),
@@ -639,6 +642,17 @@ impl Guider {
         m.stop();
         mount.reset_backlash_state();
         Some(m.result())
+    }
+
+    /// The calibrator running now, or else the one that ran last, for its
+    /// step log.
+    pub fn calibrator(&self) -> Option<&Calibrator> {
+        self.calibrator.as_ref().or(self.last_calibrator.as_ref())
+    }
+
+    /// The calibration settings of the last calibration started.
+    pub fn calibration_settings(&self) -> &CalibrationSettings {
+        &self.calibration_settings
     }
 
     pub fn is_measuring_backlash(&self) -> bool {
@@ -1105,12 +1119,12 @@ impl Guider {
                         duration_ms,
                     }),
                     Action::Failed(why) => {
-                        self.calibrator = None;
+                        self.last_calibrator = self.calibrator.take();
                         report.events.push(GuiderEvent::CalibrationFailed(why));
                         self.uninitialize();
                     }
                     Action::Complete(result) => {
-                        self.calibrator = None;
+                        self.last_calibrator = self.calibrator.take();
                         mount.set_calibration(result.calibration);
                         report.events.push(GuiderEvent::CalibrationComplete(result));
                         // PHD2 falls through to start guiding on this frame

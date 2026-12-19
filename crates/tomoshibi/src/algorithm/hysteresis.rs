@@ -125,6 +125,13 @@ impl GuideAlgorithm for Hysteresis {
         "Hysteresis"
     }
 
+    fn settings_summary(&self) -> String {
+        format!(
+            "Hysteresis = {:.3}, Aggression = {:.3}, Minimum move = {:.3}\n",
+            self.hysteresis, self.aggression, self.min_move
+        )
+    }
+
     fn result(&mut self, input: f64) -> f64 {
         let mut ret = (1.0 - self.hysteresis) * input + self.hysteresis * self.last_move;
 

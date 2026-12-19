@@ -171,6 +171,23 @@ impl GuideAlgorithm for ResistSwitch {
         "ResistSwitch"
     }
 
+    fn log_name(&self) -> &'static str {
+        "Resist Switch"
+    }
+
+    fn settings_summary(&self) -> String {
+        format!(
+            "Minimum move = {:.3} Aggression = {:.0}% FastSwitch = {}\n",
+            self.min_move,
+            self.aggression * 100.0,
+            if self.fast_switch {
+                "enabled"
+            } else {
+                "disabled"
+            }
+        )
+    }
+
     fn result(&mut self, input: f64) -> f64 {
         self.history.rotate_left(1);
         self.history[HISTORY_SIZE - 1] = input;
