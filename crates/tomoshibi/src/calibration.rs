@@ -177,6 +177,7 @@ impl CalibrationResult {
 
 /// What calibration measured, for the sanity checks and for display.
 #[derive(Clone, Debug, Default, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct CalibrationDetails {
     /// Star offsets during the West and East moves, from the start, as
     /// PHD2 records them (start less current).
@@ -198,6 +199,7 @@ pub struct CalibrationDetails {
 /// A problem the sanity checks found in a finished calibration. Only the
 /// first in this order is reported, as in PHD2.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum CalibrationIssue {
     None,
     /// Fewer than four steps on an axis: accuracy is questionable.

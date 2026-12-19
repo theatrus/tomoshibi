@@ -96,6 +96,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "tomoshibi-runtime"
+version = "0.1.0"
+dependencies = [
+ "tomoshibi",
+ "tomoshibi-synth",
+]
+
+[[package]]
+name = "tomoshibi-server"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "tomoshibi",
+ "tomoshibi-runtime",
+ "tomoshibi-synth",
+]
+
+[[package]]
 name = "tomoshibi-synth"
 version = "0.1.0"
 

@@ -1,0 +1,18 @@
+[package]
+name = "tomoshibi-server"
+description = "A PHD2-compatible event server for a tomoshibi session: JSON-RPC and events over TCP."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+tomoshibi = { path = "../tomoshibi" }
+tomoshibi-runtime = { path = "../tomoshibi-runtime" }
+serde_json = "1"
+
+[dev-dependencies]
+tomoshibi-synth = { path = "../tomoshibi-synth" }
+
+[lints]
+workspace = true

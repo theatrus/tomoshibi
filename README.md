@@ -7,8 +7,11 @@ and star measurements and mount corrections come out.
 It is the guider for [PSF Capture](https://github.com/theatrus/psf-capture).
 It is not PHD2, and the PHD2 developers do not support it.
 
-The crate opens no device and reads no clock. Frames and time are inputs,
+The engine opens no device and reads no clock. Frames and time are inputs,
 so the same code runs against a camera, a recording or a synthetic frame.
+`tomoshibi-runtime` runs it against a camera and a guide output through two
+small traits, and `tomoshibi-server` lets programs written for PHD2 drive it
+over PHD2's own protocol.
 
 ## Status
 
@@ -29,6 +32,9 @@ guided a real telescope.
 | PHD2 guide log writer, with the settings summaries in its headers | `guidinglog.cpp`, and `GetSettingsSummary` in `myframe.cpp`, `camera.cpp`, `mount.cpp`, `scope.cpp`, `guider_multistar.cpp` and the algorithms | Ported; its logs read back and replay exactly, tested end to end on synthetic frames |
 | Frame pipeline: dark library, defect maps and their builder, the colour pass, software binning, noise reduction, frame statistics | `image_math.cpp`, `camera.cpp`, `darks_dialog.cpp`, `Refine_DefMap.cpp`, `usImage.cpp`, `worker_thread.cpp` | Ported, unit tested and tested end to end on synthetic frames |
 | Automatic exposure, time lapse and variable delay | `myframe.cpp`, `guider_multistar.cpp` | Ported, unit tested and tested end to end |
+| Saving and restoring the calibration, with the guide speed and pixel size checks | `mount.cpp`, `myframe.cpp`, `guider.cpp` | Ported; serialisable with the `serde` feature; tested end to end, including across a meridian flip |
+| The frame loop, commands and events, camera timeouts and reconnects, failed and refused pulses, dark and defect map runs | `myframe.cpp`, `myframe_events.cpp`, `camera.cpp`, `guider.cpp` | `tomoshibi-runtime`; the fault handling is ported, the loop around it original; whole sessions tested on a synthetic rig |
+| The event server: JSON-RPC methods and events over TCP | `event_server.cpp` | `tomoshibi-server`; ported, tested over TCP against a synthetic session |
 | Synthetic guide frames | none; original | `tomoshibi-synth` |
 | The camera-to-mount transform, flips, and adjustment for declination, rotator and binning | `mount.cpp` | Ported, unit tested |
 | Calibration and its sanity checks | `scope.cpp` | Ported, tested end to end on synthetic frames |
@@ -316,12 +322,55 @@ exposure when the star is lost. With automatic exposure, the mass check
 compares mass per unit of exposure, as PHD2's does, so the changing
 exposure is not taken for a different star while a cloud still is.
 
+## Whole sessions on a synthetic rig
+
+`tomoshibi-runtime` runs a session one frame at a time: it takes the frame,
+runs the pipeline and the guider, sends the pulses, updates the controller,
+writes the guide log and sends events, then waits out the exposure delay.
+Commands from any thread are applied between frames. A synthetic rig (a
+camera, a guide output and a clock over the synthetic mount) runs a
+session on simulated time, with faults to inject. On it:
+
+| Session | Result |
+|---|---|
+| Connect, `guide`, settle, guide, dither, settle | Calibrates, guides within 0.6 px RMS on a drifting mount with periodic error and seeing, and both settles succeed |
+| A new session with the saved calibration | Restored on connect with no advisories; guiding starts without calibrating |
+| The same after a meridian flip | The calibration is flipped for the west side and saved again; guiding holds |
+| The same with a camera of another pixel size | The calibration is dropped, and `guide` calibrates |
+| One stalled capture | The camera is disconnected after the 15 s timeout and reconnected; guiding goes on |
+| A camera that keeps stalling | Three reconnects in the minute, then capture and guiding stop, as in PHD2 |
+| A camera that will not reconnect, or a capture error | Capture and guiding stop; the star is kept, so looping starts again on it |
+| Six refused pulses | Each reported; guiding goes on within 0.6 px RMS |
+| Refused pulses with `stop_after_pulse_failures` set to 3 | Guiding stops; looping goes on |
+| A guide output that hangs | Each pulse fails after its length and 2 s, as PHD2's ASCOM driver does |
+| A slewing mount | Guiding stops |
+| `stop_capture` while a dither settles | The settle fails as aborted, guiding stops, then capture |
+| A full pause | No frames until resumed |
+| A dark run and a defect map run | Taken with the shutter closed (or the scope covered); the library and the map go into the pipeline, and guiding uses them |
+
+Drivers that cannot be trusted to give up by themselves can be wrapped so
+that each runs on a thread of its own: a capture or pulse that does not
+return in time fails with a timeout, and the stuck call is left behind.
+Those wrappers are tested with drivers that really hang.
+
+`tomoshibi-server` serves a session over PHD2's event server protocol, on
+port 4400 for instance 1. The tests drive it over TCP as a PHD2 client
+would: connecting, guiding, dithering and stopping, with the events of a
+request sent before its response; the events a second client is sent on
+connect; settings, manual pulses, single frames and star images; and
+PHD2's errors for bad requests, batches, notifications and overlong
+lines. The methods tomoshibi cannot serve yet (guide algorithm
+parameters, lock shift, coolers, saving images) answer with an error.
+
 ## Crates
 
 - **`tomoshibi`**: the engine.
 - **`tomoshibi-synth`**: synthetic guide frames with known star positions,
   from a seed, and a synthetic mount with virtual time. It contains no PHD2
   code.
+- **`tomoshibi-runtime`**: the frame loop, commands, events and fault
+  handling, the device traits, the watchdog, and the synthetic rig.
+- **`tomoshibi-server`**: the PHD2-compatible event server.
 
 ## How the port is done
 

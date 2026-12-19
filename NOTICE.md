@@ -34,6 +34,9 @@ copyright lines.
 | `crates/tomoshibi/src/exposure.rs` | `src/myframe.cpp`, `src/guider_multistar.cpp` | Craig Stark; Bret McKee; Bruce Waddington |
 | `crates/tomoshibi/src/pipeline.rs` | `src/camera.cpp`, `src/cam_zwo.cpp`, `src/worker_thread.cpp` | Craig Stark; Robin Glover; Andy Galasso; Bret McKee |
 | `crates/tomoshibi/src/log_writer.rs` | `src/guidinglog.cpp`, `src/guidinglog.h`, `src/myframe.cpp`, `src/guider_multistar.cpp`, `src/camera.cpp`, `src/mount.cpp`, `src/mount.h`, `src/scope.cpp`, `src/image_math.h` | Bret McKee; Craig Stark; Bruce Waddington; openphdguiding.org |
+| `crates/tomoshibi/src/saved_calibration.rs` | `src/mount.cpp`, `src/myframe.cpp`, `src/guider.cpp` | Bret McKee; Craig Stark |
+| `crates/tomoshibi-runtime/src/session.rs` | `src/myframe.cpp`, `src/myframe_events.cpp`, `src/camera.cpp`, `src/guider.cpp` | Craig Stark; Bret McKee |
+| `crates/tomoshibi-server/src/lib.rs`, `events.rs`, `methods.rs` | `src/event_server.cpp` | Andy Galasso |
 | `crates/tomoshibi/src/algorithm/gaussian_process/mod.rs` | `src/guide_algorithm_gaussian_process.cpp` | Max Planck Society |
 
 PHD2's Gaussian-process code in `contributions/MPI_IS_gaussian_process/`
@@ -66,3 +69,7 @@ Their licence, from that folder's README (copyright Max Planck Society), is
 in `LICENSES/PHD2-MPI-IS-GP.txt`.
 
 `crates/tomoshibi-synth` is original work and contains no PHD2 code.
+
+In `crates/tomoshibi-runtime`, every file but `session.rs` is original
+work. `session.rs` ports PHD2's fault handling; the frame loop around it is
+original. In `crates/tomoshibi-server`, `format.rs` is original work.

@@ -105,6 +105,7 @@ impl std::ops::Add for Point {
 
 /// Which side of the pier a German equatorial mount is on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum PierSide {
     Unknown,
     East,
@@ -130,6 +131,7 @@ impl PierSide {
 
 /// Whether a guide pulse moves the scope the way it is named.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum GuideParity {
     /// A North pulse moves the scope north; a West pulse moves it west.
     Even,
@@ -159,6 +161,7 @@ impl GuideParity {
 
 /// A calibration result.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Calibration {
     /// Pixels per millisecond of RA pulse, at the calibration declination.
     pub x_rate: f64,

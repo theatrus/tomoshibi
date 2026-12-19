@@ -303,6 +303,19 @@ impl GuideMount {
         self.transform = None;
     }
 
+    /// Flips the calibration for the other side of the pier, as PHD2's
+    /// `FlipCalibration`. Whether it was calibrated.
+    pub fn flip_calibration(&mut self) -> bool {
+        let dec_flip_required = self.settings.dec_flip_required;
+        match self.transform.as_mut() {
+            Some(t) => {
+                t.flip(dec_flip_required);
+                true
+            }
+            None => false,
+        }
+    }
+
     pub fn x_algorithm(&mut self) -> &mut (dyn GuideAlgorithm + Send) {
         self.x_algorithm.as_mut()
     }

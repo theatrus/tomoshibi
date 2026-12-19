@@ -38,6 +38,8 @@
 //!   and [`image`] (software binning, noise reduction, frame statistics).
 //! - [`exposure`], PHD2's automatic exposure, time lapse and variable
 //!   delay.
+//! - [`saved_calibration::SavedCalibration`], a calibration kept between
+//!   sessions, with PHD2's checks when it is restored.
 //! - [`setup`], PHD2's calibration step calculator, new-profile settings
 //!   and calibration assistant.
 //! - [`profile::RigProfile`], a rig's settings in one place, with
@@ -70,6 +72,7 @@ pub mod log_writer;
 pub mod mount;
 pub mod pipeline;
 pub mod profile;
+pub mod saved_calibration;
 pub mod setup;
 pub mod star;
 pub mod stats;

@@ -23,6 +23,7 @@ use crate::guider::GuiderSettings;
 use crate::image::{NoiseReduction, hw_and_sw_binning};
 use crate::mount::{GuideMount, GuideMountSettings};
 use crate::pipeline::PipelineSettings;
+use crate::saved_calibration::SavedCalibration;
 
 /// What drives the mount, which decides the starting settings.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -282,6 +283,12 @@ pub struct RigProfile {
 
     /// Setup runs, oldest first.
     pub history: Vec<SetupRecord>,
+    /// The last calibration, kept between sessions.
+    pub calibration: Option<SavedCalibration>,
+    /// Whether to restore it when the equipment connects. `None` until
+    /// the first calibration, when PHD2 chooses yes if the mount reports
+    /// where it points.
+    pub auto_restore_calibration: Option<bool>,
 }
 
 impl Default for RigProfile {
@@ -322,6 +329,8 @@ impl Default for RigProfile {
                 ceiling_ms: 0,
             },
             history: Vec::new(),
+            calibration: None,
+            auto_restore_calibration: None,
         }
     }
 }

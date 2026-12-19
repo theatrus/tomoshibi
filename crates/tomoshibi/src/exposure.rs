@@ -4,6 +4,7 @@
 // myframe.cpp:
 // Created by Craig Stark.
 // Copyright (c) 2006-2010 Craig Stark.
+// Refactored by Bret McKee
 // Copyright (c) 2012 Bret McKee
 // All rights reserved.
 //
