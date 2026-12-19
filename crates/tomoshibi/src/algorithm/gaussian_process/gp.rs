@@ -122,8 +122,8 @@ impl Gp {
         let k = self.kernel();
         let n = self.data_loc.len();
         let mut gram = k.matrix(&self.data_loc, &self.data_loc, true);
-        for i in 0..n {
-            gram.set(i, i, gram.get(i, i) + self.data_var[i]);
+        for (i, var) in self.data_var.iter().enumerate().take(n) {
+            gram.set(i, i, gram.get(i, i) + var);
         }
         let chol = Ldlt::new(&gram);
         self.alpha = chol.solve(&self.data_out);

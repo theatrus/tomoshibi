@@ -190,8 +190,8 @@ impl Ldlt {
         let n = self.n;
         debug_assert_eq!(b.len(), n);
         let mut x = b.to_vec();
-        for k in 0..n {
-            x.swap(k, self.transpositions[k]);
+        for (k, &t) in self.transpositions.iter().enumerate().take(n) {
+            x.swap(k, t);
         }
         // L y = P b, L unit lower triangular
         for i in 0..n {
@@ -212,8 +212,8 @@ impl Ldlt {
             let s: f64 = (i + 1..n).map(|j| self.lu.get(j, i) * x[j]).sum();
             x[i] -= s;
         }
-        for k in (0..n).rev() {
-            x.swap(k, self.transpositions[k]);
+        for (k, &t) in self.transpositions.iter().enumerate().take(n).rev() {
+            x.swap(k, t);
         }
         x
     }
