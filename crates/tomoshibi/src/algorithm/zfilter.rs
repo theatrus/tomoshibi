@@ -106,6 +106,10 @@ impl ZFilter {
 }
 
 impl GuideAlgorithm for ZFilter {
+    fn min_move(&self) -> f64 {
+        ZFilter::min_move(self)
+    }
+
     fn name(&self) -> &'static str {
         "ZFilter"
     }

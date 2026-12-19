@@ -22,10 +22,12 @@
 //! A [`GuideMount`] holds the calibration and one guide algorithm per
 //! axis. [`GuideMount::move_offset`] turns a camera offset into mount
 //! distances, passes them through the algorithms, and applies PHD2's
-//! limits: the longest pulse on each axis and the Dec guide mode. The
-//! caller sends the pulses.
+//! limits: the longest pulse on each axis and the Dec guide mode. It also
+//! adds Dec backlash compensation, when that is on. The caller sends the
+//! pulses.
 
 use crate::algorithm::{GuideAlgorithm, Hysteresis, ResistSwitch};
+use crate::backlash::{BacklashComp, BlcMove};
 use crate::calibration::DecGuideMode;
 use crate::direction::Direction;
 use crate::transform::{
@@ -55,6 +57,18 @@ pub enum MoveKind {
 impl MoveKind {
     fn uses_limits(self) -> bool {
         matches!(self, MoveKind::GuideStep | MoveKind::Deduced)
+    }
+
+    /// How backlash compensation treats the move. PHD2 sends manual and
+    /// calibration moves around `MoveOffset`, so compensation never sees
+    /// them; a manual move given here is treated as one without
+    /// compensation.
+    fn blc(self) -> BlcMove {
+        match self {
+            MoveKind::GuideStep => BlcMove::AlgorithmResult,
+            MoveKind::Deduced | MoveKind::Recovery => BlcMove::Other,
+            MoveKind::Manual => BlcMove::Untracked,
+        }
     }
 }
 
@@ -91,7 +105,11 @@ pub struct GuideStep {
     pub ra_distance: f64,
     pub dec_distance: f64,
     pub ra: AxisMove,
+    /// The Dec move. Its requested length includes any backlash
+    /// compensation, as PHD2's does.
     pub dec: AxisMove,
+    /// The backlash compensation added to the Dec pulse, in milliseconds.
+    pub dec_backlash_ms: i32,
     /// Set when one axis has been cut by its maximum pulse length
     /// five times or more in a row in the same
     /// direction. PHD2 shows an alert, after a grace period this port
@@ -175,6 +193,7 @@ pub struct GuideMount {
     guiding_enabled: bool,
     ra_limit: LimitTracker,
     dec_limit: LimitTracker,
+    backlash: BacklashComp,
 }
 
 impl std::fmt::Debug for GuideMount {
@@ -185,6 +204,7 @@ impl std::fmt::Debug for GuideMount {
             .field("x_algorithm", &self.x_algorithm.name())
             .field("y_algorithm", &self.y_algorithm.name())
             .field("guiding_enabled", &self.guiding_enabled)
+            .field("backlash", &self.backlash)
             .finish()
     }
 }
@@ -213,6 +233,46 @@ impl GuideMount {
             guiding_enabled: true,
             ra_limit: LimitTracker::default(),
             dec_limit: LimitTracker::default(),
+            backlash: BacklashComp::default(),
+        }
+    }
+
+    /// Dec backlash compensation; off by default.
+    pub fn backlash(&self) -> &BacklashComp {
+        &self.backlash
+    }
+
+    /// Sets Dec backlash compensation. As in PHD2, compensation is turned
+    /// off unless the Dec guide mode is Auto, since a one-way mode cannot
+    /// recover from an overshoot, and an active compensation pulse longer
+    /// than the longest Dec pulse raises the longest Dec pulse.
+    pub fn set_backlash(&mut self, backlash: BacklashComp) {
+        self.backlash = backlash;
+        if self.settings.dec_guide_mode != DecGuideMode::Auto {
+            self.backlash.enable(false);
+        }
+        self.sync_max_dec();
+    }
+
+    /// PHD2's `SetCompValues` raises the longest Dec pulse to fit an active
+    /// compensation pulse.
+    fn sync_max_dec(&mut self) {
+        if self.backlash.is_enabled() && self.backlash.pulse_width() > self.settings.max_dec_ms {
+            self.settings.max_dec_ms = self.backlash.pulse_width();
+        }
+    }
+
+    /// Sets the Dec guide mode, as PHD2's `SetDecGuideMode`: any mode but
+    /// Auto turns backlash compensation off, and Auto forgets the last Dec
+    /// direction.
+    pub fn set_dec_guide_mode(&mut self, mode: DecGuideMode) {
+        if mode != self.settings.dec_guide_mode {
+            self.settings.dec_guide_mode = mode;
+            if mode == DecGuideMode::Auto {
+                self.backlash.reset_state();
+            } else {
+                self.backlash.enable(false);
+            }
         }
     }
 
@@ -293,6 +353,7 @@ impl GuideMount {
     pub fn notify_guiding_stopped(&mut self) {
         self.x_algorithm.guiding_stopped();
         self.y_algorithm.guiding_stopped();
+        self.backlash.reset_state();
     }
 
     pub fn notify_guiding_paused(&mut self) {
@@ -336,6 +397,7 @@ impl GuideMount {
         kind: MoveKind,
     ) -> Result<Option<GuideStep>, MoveError> {
         let transform = self.transform.as_ref().ok_or(MoveError::NotCalibrated)?;
+        let y_rate = transform.y_rate();
 
         let mount_offset;
         let (x_distance, y_distance);
@@ -348,6 +410,13 @@ impl GuideMount {
             mount_offset = Point::new(x_distance, y_distance);
         } else {
             mount_offset = mount.unwrap_or_else(|| transform.camera_to_mount(camera));
+            // backlash compensation learns from the raw Dec offset
+            self.backlash.track_results(
+                kind.blc(),
+                mount_offset.y,
+                self.y_algorithm.min_move(),
+                y_rate,
+            );
             if kind == MoveKind::GuideStep {
                 x_distance = self.x_algorithm.result(mount_offset.x);
                 y_distance = self.y_algorithm.result(mount_offset.y);
@@ -357,7 +426,11 @@ impl GuideMount {
             }
         }
 
-        let (ra_pulse, dec_pulse) = transform.pulses(Point::new(x_distance, y_distance));
+        let (ra_pulse, mut dec_pulse) = transform.pulses(Point::new(x_distance, y_distance));
+        let uncompensated = dec_pulse.duration_ms;
+        dec_pulse.duration_ms = self.backlash.apply(kind.blc(), y_distance, uncompensated);
+        let dec_backlash_ms = dec_pulse.duration_ms - uncompensated;
+        self.sync_max_dec();
         let (ra, ra_limit_alert) = self.limit(ra_pulse, kind);
         let (dec, dec_limit_alert) = self.limit(dec_pulse, kind);
 
@@ -369,6 +442,7 @@ impl GuideMount {
             dec_distance: y_distance,
             ra,
             dec,
+            dec_backlash_ms,
             ra_limit_alert,
             dec_limit_alert,
         }))

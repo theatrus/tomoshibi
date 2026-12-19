@@ -117,6 +117,10 @@ fn clip(v: f64, lo: f64, hi: f64) -> f64 {
 }
 
 impl GuideAlgorithm for Hysteresis {
+    fn min_move(&self) -> f64 {
+        Hysteresis::min_move(self)
+    }
+
     fn name(&self) -> &'static str {
         "Hysteresis"
     }

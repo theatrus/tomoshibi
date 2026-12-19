@@ -163,6 +163,10 @@ impl ResistSwitch {
 }
 
 impl GuideAlgorithm for ResistSwitch {
+    fn min_move(&self) -> f64 {
+        ResistSwitch::min_move(self)
+    }
+
     fn name(&self) -> &'static str {
         "ResistSwitch"
     }

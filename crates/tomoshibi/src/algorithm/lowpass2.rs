@@ -87,6 +87,10 @@ impl Lowpass2 {
 }
 
 impl GuideAlgorithm for Lowpass2 {
+    fn min_move(&self) -> f64 {
+        Lowpass2::min_move(self)
+    }
+
     fn name(&self) -> &'static str {
         "Lowpass2"
     }

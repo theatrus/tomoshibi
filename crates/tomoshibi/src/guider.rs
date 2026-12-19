@@ -1,6 +1,6 @@
 // Ported from PHD2 (https://github.com/OpenPHDGuiding/phd2),
 // src/guider.cpp (Guider::UpdateGuideState, SetState, SetLockPosition,
-// UpdateCurrentDistance and CurrentError) and src/guider_multistar.cpp
+// MoveLockPosition, UpdateCurrentDistance and CurrentError) and src/guider_multistar.cpp
 // (GuiderMultiStar: MassChecker, DistanceChecker, AutoSelect,
 // UpdateCurrentPosition and RefineOffset), at commit 9174a18.
 //
@@ -37,8 +37,10 @@
 //! calibrating, calibrated, guiding. Time comes from the caller with each
 //! frame, where PHD2 reads the clock.
 //!
-//! Not here yet: dithering and its fast recentering, settling, lock
-//! position shift for comets, and backlash compensation.
+//! [`Guider::move_lock_position`] moves the lock position for a dither, and
+//! the following frames recenter quickly, as PHD2's fast recentering does.
+//! Settling is in the [`control`](crate::control) module. Lock position
+//! shift for comets is not here yet.
 
 use crate::autofind::{self, AutoFindError, AutoFindParams, Downsample, FoundStar, Saturation};
 use crate::calibration::{
@@ -99,6 +101,9 @@ pub struct GuiderSettings {
     pub pixel_scale: f64,
     /// Whether the camera reads subframes. PHD2 then chooses one star.
     pub use_subframes: bool,
+    /// After a dither, move the mount straight to the new lock position in
+    /// large steps, around the guide algorithms.
+    pub fast_recenter: bool,
 }
 
 impl Default for GuiderSettings {
@@ -117,6 +122,7 @@ impl Default for GuiderSettings {
             ignore_lost_star_looping: false,
             pixel_scale: 1.0,
             use_subframes: false,
+            fast_recenter: true,
         }
     }
 }
@@ -369,6 +375,29 @@ pub struct Guider {
     stabilizing: bool,
     lock_position_moved: bool,
     stars_used: usize,
+    /// The size of the last frame, for lock position checks.
+    frame_size: Option<(usize, usize)>,
+    recenter: Option<Recenter>,
+    settling: bool,
+}
+
+/// PHD2's fast recentering after a dither, in mount coordinates.
+#[derive(Clone, Copy, Debug)]
+struct Recenter {
+    remaining: Point,
+    dir: (f64, f64),
+    step: Point,
+}
+
+/// Why the lock position could not be moved.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LockMoveError {
+    /// Moving the lock position for a dither needs a calibration.
+    NotCalibrated,
+    /// There is no lock position yet, or no frame to check it against.
+    NoLockPosition,
+    /// Every reflection of the move leaves the frame.
+    OutsideFrame,
 }
 
 impl Guider {
@@ -400,7 +429,38 @@ impl Guider {
             stabilizing: false,
             lock_position_moved: false,
             stars_used: 1,
+            frame_size: None,
+            recenter: None,
+            settling: false,
         }
+    }
+
+    /// Whether the primary star was found on the last frame, as PHD2's
+    /// `IsLocked`.
+    pub fn is_locked(&self) -> bool {
+        self.primary.is_some_and(|s| s.was_found())
+    }
+
+    /// Whether fast recentering after a dither is under way.
+    pub fn is_recentering(&self) -> bool {
+        self.recenter.is_some()
+    }
+
+    /// Whether a settle is under way. While it is, the jump check and
+    /// multi-star refinement stand aside, as in PHD2. The
+    /// [`control`](crate::control) module sets this.
+    pub fn is_settling(&self) -> bool {
+        self.settling
+    }
+
+    pub fn set_settling(&mut self, settling: bool) {
+        self.settling = settling;
+    }
+
+    /// Whether guiding is RA only, as PHD2's `GuidingRAOnly`: the Dec guide
+    /// mode is off.
+    pub fn guiding_ra_only(&self, mount: &GuideMount) -> bool {
+        self.ra_only(mount)
     }
 
     pub fn state(&self) -> GuiderState {
@@ -546,7 +606,8 @@ impl Guider {
         self.primary = Some(star);
         self.primary_valid = true;
         let p = Point::new(star.x, star.y);
-        self.set_lock_position(p, frame, None);
+        self.frame_size = Some((frame.width(), frame.height()));
+        self.set_lock_position(p, None);
         if self.state == GuiderState::Selecting {
             self.state = GuiderState::Selected;
         }
@@ -568,7 +629,8 @@ impl Guider {
         self.primary = Some(star);
         self.primary_valid = true;
         let p = Point::new(star.x, star.y);
-        self.set_lock_position(p, frame, None);
+        self.frame_size = Some((frame.width(), frame.height()));
+        self.set_lock_position(p, None);
         if self.state == GuiderState::Selecting {
             self.state = GuiderState::Selected;
         }
@@ -579,16 +641,15 @@ impl Guider {
     /// While guiding, the algorithms treat a move as a dither. Returns
     /// false for a position outside the frame.
     pub fn move_lock_to(&mut self, p: Point, frame: &GuideFrame, mount: &mut GuideMount) -> bool {
-        self.set_lock_position(p, frame, Some(mount))
+        self.frame_size = Some((frame.width(), frame.height()));
+        self.set_lock_position(p, Some(mount))
     }
 
-    fn set_lock_position(
-        &mut self,
-        p: Point,
-        frame: &GuideFrame,
-        mount: Option<&mut GuideMount>,
-    ) -> bool {
-        if p.x < 0.0 || p.x >= frame.width() as f64 || p.y < 0.0 || p.y >= frame.height() as f64 {
+    fn set_lock_position(&mut self, p: Point, mount: Option<&mut GuideMount>) -> bool {
+        let Some((w, h)) = self.frame_size else {
+            return false;
+        };
+        if p.x < 0.0 || p.x >= w as f64 || p.y < 0.0 || p.y >= h as f64 {
             return false;
         }
         if self.lock != Some(p)
@@ -603,6 +664,85 @@ impl Guider {
             self.stabilizing = true;
         }
         true
+    }
+
+    /// Moves the lock position by `mount_delta`, in mount pixels, for a
+    /// dither, as PHD2's `MoveLockPosition`. Returns the new lock position.
+    ///
+    /// If the move would put the lock position too near the edge of the
+    /// frame, its reflections along the RA and Dec axes are tried; if none
+    /// fits, the one farthest from the edge is used. The distance averages
+    /// grow by the move at once, so a settle sees it, and with fast
+    /// recentering on, the next frames move the mount straight there.
+    pub fn move_lock_position(
+        &mut self,
+        mount_delta: Point,
+        mount: &mut GuideMount,
+    ) -> Result<Point, LockMoveError> {
+        if !mount.is_calibrated() {
+            return Err(LockMoveError::NotCalibrated);
+        }
+        let (Some(lock), Some((w, h))) = (self.lock, self.frame_size) else {
+            return Err(LockMoveError::NoLockPosition);
+        };
+        let sr = f64::from(self.settings.search_region);
+        let valid = |p: Point| {
+            // PHD2's GuiderMultiStar::IsValidLockPosition
+            p.x >= 1.0 + sr
+                && p.x + 1.0 + sr < w as f64
+                && p.y >= 1.0 + sr
+                && p.y + 1.0 + sr < h as f64
+        };
+        let edge = |p: Point| p.x.min(w as f64 - p.x).min(p.y).min(h as f64 - p.y);
+
+        let mut chosen = None;
+        let mut best = 0.0;
+        for q in 0..4 {
+            let sx = if q & 1 == 0 { 1.0 } else { -1.0 };
+            let sy = if q & 2 == 0 { 1.0 } else { -1.0 };
+            let m = Point::new(mount_delta.x * sx, mount_delta.y * sy);
+            let c = mount.mount_to_camera(m).expect("calibrated");
+            let candidate = lock + c;
+            if valid(candidate) {
+                chosen = Some((c, m));
+                break;
+            }
+            let d = edge(candidate);
+            if q == 0 || d > best {
+                chosen = Some((c, m));
+                best = d;
+            }
+        }
+        let (camera_delta, mount_delta) = chosen.expect("four tries");
+        let new_lock = lock + camera_delta;
+        if !self.set_lock_position(new_lock, Some(mount)) {
+            return Err(LockMoveError::OutsideFrame);
+        }
+
+        let dist = camera_delta.length();
+        let dist_ra = mount_delta.x.abs();
+        self.avg_distance += dist;
+        self.avg_distance_long += dist;
+        self.avg_distance_ra += dist_ra;
+        self.avg_distance_long_ra += dist_ra;
+
+        // a zero dither only starts a settle
+        if self.settings.fast_recenter && dist != 0.0 {
+            let remaining = Point::new(mount_delta.x.abs(), mount_delta.y.abs());
+            let dir = (
+                if mount_delta.x < 0.0 { 1.0 } else { -1.0 },
+                if mount_delta.y < 0.0 { 1.0 } else { -1.0 },
+            );
+            // each step a little short of the search region, so the star
+            // stays in the box
+            let f = f64::from(self.settings.search_region) * 0.7 / remaining.length();
+            self.recenter = Some(Recenter {
+                remaining,
+                dir,
+                step: Point::new(f * remaining.x, f * remaining.y),
+            });
+        }
+        Ok(new_lock)
     }
 
     /// Starts guiding, calibrating first if the mount needs it, as PHD2's
@@ -677,6 +817,7 @@ impl Guider {
             events: Vec::new(),
         };
 
+        self.frame_size = Some((frame.width(), frame.height()));
         if self.primary.is_none() {
             // no star selected; PHD2 just keeps looping
             return report;
@@ -714,7 +855,7 @@ impl Guider {
         let current = self.current_position().expect("found above");
         match self.state {
             GuiderState::Selecting => {
-                self.set_lock_position(current, frame, Some(mount));
+                self.set_lock_position(current, Some(mount));
                 report.events.push(GuiderEvent::StarSelected(current));
                 self.state = GuiderState::Selected;
             }
@@ -739,20 +880,42 @@ impl Guider {
                         mount.set_calibration(result.calibration);
                         report.events.push(GuiderEvent::CalibrationComplete(result));
                         // PHD2 falls through to start guiding on this frame
-                        self.begin_guiding(current, frame, ctx, mount, &mut report);
+                        self.begin_guiding(current, ctx, mount, &mut report);
                     }
                 }
             }
             GuiderState::Calibrated => {
-                self.begin_guiding(current, frame, ctx, mount, &mut report);
+                self.begin_guiding(current, ctx, mount, &mut report);
             }
             GuiderState::Guiding => {
-                let camera = report.camera_offset.expect("offset when guiding");
-                if let Ok(Some(step)) =
-                    mount.move_offset(camera, report.mount_offset, MoveKind::GuideStep)
-                {
-                    report.pulses = step.pulses();
-                    report.step = Some(step);
+                if let Some(r) = self.recenter.as_mut() {
+                    // fast recentering after a dither: large steps around
+                    // the guide algorithms
+                    let step = Point::new(r.remaining.x.min(r.step.x), r.remaining.y.min(r.step.y));
+                    r.remaining = r.remaining - step;
+                    let dir = r.dir;
+                    if r.remaining.x < 0.5 && r.remaining.y < 0.5 {
+                        self.recenter = None;
+                        self.avg_distance_need_reset = true;
+                    }
+                    let mount_ofs = Point::new(step.x * dir.0, step.y * dir.1);
+                    let camera = mount.mount_to_camera(mount_ofs).unwrap_or(mount_ofs);
+                    if let Ok(Some(step)) =
+                        mount.move_offset(camera, Some(mount_ofs), MoveKind::Recovery)
+                    {
+                        report.pulses = step.pulses();
+                        report.step = Some(step);
+                    }
+                    // the algorithms hear of the direct move
+                    mount.notify_direct_move(mount_ofs);
+                } else {
+                    let camera = report.camera_offset.expect("offset when guiding");
+                    if let Ok(Some(step)) =
+                        mount.move_offset(camera, report.mount_offset, MoveKind::GuideStep)
+                    {
+                        report.pulses = step.pulses();
+                        report.step = Some(step);
+                    }
                 }
             }
         }
@@ -766,7 +929,6 @@ impl Guider {
     fn begin_guiding(
         &mut self,
         current: Point,
-        frame: &GuideFrame,
         ctx: &FrameContext,
         mount: &mut GuideMount,
         report: &mut FrameReport,
@@ -779,9 +941,10 @@ impl Guider {
             self.state = GuiderState::Selected;
             return;
         }
+        self.recenter = None;
         // PHD2 sets the lock position before the state changes, so the
         // algorithms do not take it for a dither
-        self.set_lock_position(current, frame, Some(mount));
+        self.set_lock_position(current, Some(mount));
         self.state = GuiderState::Guiding;
         mount.notify_guiding_started();
         report.events.push(GuiderEvent::GuidingStarted(advisories));
@@ -884,6 +1047,7 @@ impl Guider {
     fn distance_is_small(&self, distance: f64, ra_only: bool, tolerance: f64, now: u64) -> bool {
         if !self.is_guiding()
             || self.pause != Pause::None
+            || self.settling
             || self.avg_distance_count < MIN_FRAMES_FOR_STATS
         {
             return true;
@@ -937,7 +1101,7 @@ impl Guider {
         mount: &GuideMount,
     ) -> Option<Point> {
         self.stars_used = 1;
-        if !(self.is_guiding() && mount.guiding_enabled()) {
+        if !(self.is_guiding() && mount.guiding_enabled() && !self.settling) {
             return None;
         }
         let primary = self.primary.expect("found");

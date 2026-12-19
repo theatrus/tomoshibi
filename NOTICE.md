@@ -24,6 +24,9 @@ copyright lines.
 | `crates/tomoshibi/src/calibration.rs` | `src/scope.cpp`, `src/scope.h` | Craig Stark; Bret McKee |
 | `crates/tomoshibi/src/mount.rs` | `src/mount.cpp`, `src/scope.cpp` | Bret McKee; Craig Stark |
 | `crates/tomoshibi/src/guider.rs` | `src/guider.cpp`, `src/guider_multistar.cpp` | Craig Stark; Bret McKee; Bruce Waddington |
+| `crates/tomoshibi/src/backlash.rs` | `src/backlash_comp.cpp`, `src/backlash_comp.h` | Bruce Waddington; Andy Galasso |
+| `crates/tomoshibi/src/dither.rs` | `src/myframe.cpp` | Craig Stark; Bret McKee |
+| `crates/tomoshibi/src/control.rs` | `src/phdcontrol.cpp`, `src/phdcontrol.h` | Andy Galasso |
 
 PHD2's licence forbids using the names of its copyright holders or
 contributors to endorse or promote a product derived from it without

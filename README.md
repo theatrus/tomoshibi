@@ -30,8 +30,11 @@ guided a real telescope.
 | The guide loop: star tracking, lost stars, mass and jump checks, pause | `guider.cpp`, `guider_multistar.cpp` | Ported, tested end to end on synthetic frames |
 | Multi-star guiding | `guider_multistar.cpp` | Ported, tested end to end on synthetic frames |
 | Guide steps: algorithms, pulse limits, Dec guide mode | `mount.cpp`, `scope.cpp` | Ported, unit tested and tested end to end |
-| Dither, fast recentering after a dither, lock position shift | `guider.cpp`, `phdcontrol.cpp` | Not started |
-| Backlash compensation and settling | `backlash_comp.cpp`, `phdcontrol.cpp` | Not started |
+| Dither, and fast recentering after a dither | `guider.cpp`, `myframe.cpp` | Ported, tested end to end on synthetic frames |
+| Settling, and the guide and dither requests that wait for it | `phdcontrol.cpp` | Ported, tested end to end on synthetic frames |
+| Dec backlash compensation and its pulse adjustment | `backlash_comp.cpp` | Ported, unit tested and tested end to end |
+| Lock position shift for comets | `guider.cpp` | Not started |
+| Backlash measurement, from the Guiding Assistant | `backlash_comp.cpp` | Not started |
 | Predictive PEC | `guide_algorithm_gaussian_process.cpp` | Not started |
 
 ## Checked against PHD2
@@ -118,6 +121,33 @@ The tests also cover:
 - pausing, which stops guide steps, and resuming, which clears history
 - a star lost before guiding, which is looked for where it was
 
+## Dithering and settling on synthetic frames
+
+The tests drive PHD2's controller as an imaging program does: a guide
+request chooses a star, calibrates and settles; a dither request moves the
+lock position and settles again. Settling means the guide error stays
+within a tolerance for a settle time, before a timeout.
+
+After a random dither of up to 20 px, fast recentering moves the mount in
+steps of 0.7 of the search region, and guiding settles within 1.5 px
+in 4 to 7 frames on each of 10 seeds. On a mount with 6 arc-seconds (4 px)
+of Dec backlash, a Dec dither that reverses direction ends its recentering
+2.8 to 4.2 px short without backlash compensation, and 0.10 to 0.44 px off
+with an 800 ms compensation pulse, over 10 seeds.
+
+The tests also cover:
+
+- settling without fast recentering, through the guide algorithms
+- a settle that times out, after which guiding carries on
+- dithers in RA alone when Dec guiding is off
+- a one-way Dec guide mode, lifted to both ways while settling and
+  restored after, and a dither in RA alone when settling is turned off
+- a dither that would leave the frame, reflected back onto it
+- guiding stopped while settling, a dither while not guiding, a second
+  request while one is in progress, and an abort
+- a forced recalibration
+- backlash compensation turned off by a one-way Dec guide mode
+
 ## Crates
 
 - **`tomoshibi`**: the engine.
@@ -157,6 +187,16 @@ Where the port differs from PHD2, the code says so. So far:
 - PHD2's pulse limit warning waits out a 2-minute grace period; the port
   flags the run and leaves the wait to the caller.
 - The mass check does not support automatic exposure.
+- The controller takes guide and dither requests between frames and
+  carries them on from the next frame, so it chooses a star from the next
+  frame rather than the last.
+- When calibration fails during a guide request, PHD2's controller waits
+  until the client gives up; the port's reports the failure.
+- The controller sees guiding stop and ends a settle, where PHD2 hears of
+  it from its stop command.
+- Random dithers come from a seeded generator, so a run can be repeated.
+- PHD2's sticky lock position option, adaptive optics and second mount
+  are not ported.
 
 ## Build and test
 

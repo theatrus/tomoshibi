@@ -18,7 +18,11 @@
 //! - [`guider::Guider`], PHD2's guide loop: star tracking, calibration,
 //!   lost stars, the mass and jump checks, and multi-star guiding.
 //! - [`mount::GuideMount`], PHD2's guide step: the algorithms, the pulse
-//!   limits and the Dec guide mode.
+//!   limits, the Dec guide mode and backlash compensation.
+//! - [`backlash::BacklashComp`], PHD2's Dec backlash compensation.
+//! - [`dither::Ditherer`], PHD2's random and spiral dithers.
+//! - [`control::Controller`], PHD2's guide and dither requests, which wait
+//!   for guiding to settle.
 //! - [`guide_log`], a reader for PHD2 guide logs that replays them
 //!   through the algorithms, to check the port against PHD2's output.
 //! - [`stats`], the running statistics the Lowpass algorithms and the
@@ -30,8 +34,11 @@
 
 pub mod algorithm;
 pub mod autofind;
+pub mod backlash;
 pub mod calibration;
+pub mod control;
 pub mod direction;
+pub mod dither;
 pub mod frame;
 pub mod guide_log;
 pub mod guider;

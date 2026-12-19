@@ -41,6 +41,12 @@ pub trait GuideAlgorithm {
     /// Clears the history.
     fn reset(&mut self);
 
+    /// The smallest correction the algorithm makes, in pixels, or -1 for
+    /// an algorithm without one, as PHD2's `GetMinMove`.
+    fn min_move(&self) -> f64 {
+        -1.0
+    }
+
     /// The correction to make when there is no measurement, because the
     /// star was lost or guiding is paused. Zero for every algorithm but
     /// Predictive PEC, as in PHD2.
