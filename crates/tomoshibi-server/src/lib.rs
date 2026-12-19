@@ -37,7 +37,7 @@
 //!   while its request is being answered. PHD2 does everything on its GUI
 //!   thread.
 //! - Methods for equipment and settings tomoshibi does not have yet
-//!   (guide algorithm parameters, lock shift, coolers, saving images) are
+//!   (guide algorithm parameters, coolers, saving images) are
 //!   answered with error 1; see [`methods::UNSUPPORTED`].
 //! - `PHDSubver` names tomoshibi and its version.
 

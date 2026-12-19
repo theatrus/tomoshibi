@@ -464,3 +464,79 @@ fn settings_and_images_can_be_read_and_changed() {
     server.stop();
     runner.shutdown();
 }
+
+#[test]
+fn lock_shift_is_set_as_nina_sets_it() {
+    let (rig, runner, server) = start(6);
+    let mut c = Client::connect(&server);
+    assert_eq!(
+        c.result("get_lock_shift_params", Value::Null),
+        json!({"enabled": false})
+    );
+    // NINA's SetShiftRate: the rate as an object, then enable
+    let rate = json!({"axes": "RA/Dec", "units": "arcsec/hr", "rate": [36.0, -18.5]});
+    assert_eq!(c.result("set_lock_shift_params", rate), json!(0));
+    assert_eq!(
+        c.result("get_lock_shift_enabled", Value::Null),
+        json!(false)
+    );
+    assert_eq!(c.result("set_lock_shift_enabled", json!([true])), json!(0));
+    assert_eq!(
+        c.result("get_lock_shift_params", Value::Null),
+        json!({"enabled": true, "rate": [36.0, -18.5], "units": "arcsec/hr", "axes": "RA/Dec"})
+    );
+    // the camera rate is known only once guiding has worked it out
+    assert_eq!(
+        c.result("get_lock_shift_params", json!(["camera"])),
+        json!({"enabled": true})
+    );
+    c.guide();
+    let camera = c.result("get_lock_shift_params", json!({"axes": "x/y"}));
+    assert_eq!(camera["units"], "pixels/hr", "{camera}");
+    assert_eq!(camera["axes"], "X/Y", "{camera}");
+    // the RA rate is in seconds of RA, so it shrinks by cos(Dec) on the sky;
+    // at 1.93"/px the speed on the camera follows, on whichever axes
+    let dec = rig.sky().mount.params().declination.to_radians();
+    let expected = (36.0 * dec.cos()).hypot(18.5) / 1.93;
+    let r = camera["rate"].as_array().unwrap();
+    let speed = r[0].as_f64().unwrap().hypot(r[1].as_f64().unwrap());
+    assert!(
+        (speed - expected).abs() < 0.05,
+        "{camera}, expected {expected:.2}"
+    );
+
+    // the array form takes its first element
+    let pixels = json!([{"rate": [3, 4], "units": "Pixels/hr", "axes": "x/y"}]);
+    assert_eq!(c.result("set_lock_shift_params", pixels), json!(0));
+    assert_eq!(
+        c.result("get_lock_shift_params", Value::Null)["rate"],
+        json!([3.0, 4.0])
+    );
+    for (params, message) in [
+        (
+            json!({"rate": [1], "units": "pixels/hr", "axes": "X/Y"}),
+            "expected rate value array",
+        ),
+        (
+            json!({"rate": [1, 2], "units": "deg/hr", "axes": "X/Y"}),
+            "expected units 'arcsec/hr' or 'pixels/hr'",
+        ),
+        (
+            json!({"rate": [1, 2], "units": "pixels/hr"}),
+            "expected axes 'RA/Dec' or 'X/Y'",
+        ),
+    ] {
+        assert_eq!(
+            c.error("set_lock_shift_params", params),
+            (-32602, message.to_owned())
+        );
+    }
+    assert_eq!(
+        c.error("set_lock_shift_enabled", json!(["yes"])),
+        (-32602, "expected enabled boolean param".to_owned())
+    );
+    assert_eq!(c.result("set_lock_shift_enabled", json!([false])), json!(0));
+    drop(c);
+    server.stop();
+    runner.shutdown();
+}

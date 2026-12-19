@@ -19,6 +19,7 @@ use serde_json::Value;
 use tomoshibi::calibration::DecGuideMode;
 use tomoshibi::control::{ControlFailure, SettleParams};
 use tomoshibi::exposure::{ExposureDelay, VariableDelay};
+use tomoshibi::guider::{LockShift, ShiftUnits};
 use tomoshibi::transform::{GuideParity, GuidePulse};
 use tomoshibi::{Direction, Rect};
 use tomoshibi_runtime::command::{Answer, Status};
@@ -41,14 +42,10 @@ pub const EXPOSURE_DURATIONS: [u32; 22] = [
 
 /// Methods PHD2 has that need equipment or settings tomoshibi does not
 /// yet have. They are answered with an error.
-pub const UNSUPPORTED: [&str; 13] = [
+pub const UNSUPPORTED: [&str; 9] = [
     "get_algo_param_names",
     "get_algo_param",
     "set_algo_param",
-    "get_lock_shift_enabled",
-    "set_lock_shift_enabled",
-    "get_lock_shift_params",
-    "set_lock_shift_params",
     "save_image",
     "get_cooler_status",
     "set_cooler_state",
@@ -120,6 +117,47 @@ fn rect(v: &Value) -> Option<Rect> {
         y: n[1],
         width: n[2],
         height: n[3],
+    })
+}
+
+/// PHD2's `parse_lock_shift_params`: an object, or an array whose first
+/// element is that object, with a rate, units and axes.
+fn lock_shift_params(params: Option<&Value>) -> Result<LockShift, &'static str> {
+    let params = match params {
+        Some(Value::Array(a)) => a.first(),
+        other => other,
+    };
+    let field = |k: &str| match params {
+        Some(Value::Object(o)) => o.get(k),
+        _ => None,
+    };
+    let rate = field("rate")
+        .and_then(Value::as_array)
+        .filter(|a| a.len() == 2)
+        .and_then(|a| Some((a[0].as_f64()?, a[1].as_f64()?)))
+        .ok_or("expected rate value array")?;
+    let text = |k: &str| field(k).and_then(Value::as_str).unwrap_or("");
+    let units = text("units");
+    let units =
+        if units.eq_ignore_ascii_case("arcsec/hr") || units.eq_ignore_ascii_case("arc-sec/hr") {
+            ShiftUnits::Arcsec
+        } else if units.eq_ignore_ascii_case("pixels/hr") {
+            ShiftUnits::Pixels
+        } else {
+            return Err("expected units 'arcsec/hr' or 'pixels/hr'");
+        };
+    let axes = text("axes");
+    let mount_coords = if axes.eq_ignore_ascii_case("RA/Dec") {
+        true
+    } else if axes.eq_ignore_ascii_case("X/Y") {
+        false
+    } else {
+        return Err("expected axes 'RA/Dec' or 'X/Y'");
+    };
+    Ok(LockShift {
+        rate: tomoshibi::transform::Point::new(rate.0, rate.1),
+        units,
+        mount_coords,
     })
 }
 
@@ -235,6 +273,22 @@ impl Context<'_> {
                     Ok("0".into())
                 }
                 None => err(INVALID_PARAMS, "expected enabled boolean param"),
+            },
+            "get_lock_shift_enabled" => self.status().map(|st| bool_json(st.lock_shift_enabled)),
+            "set_lock_shift_enabled" => match p(&["enabled"]).get(0).and_then(boolean) {
+                Some(b) => {
+                    let _ = self.call(Command::EnableLockShift(b));
+                    Ok("0".into())
+                }
+                None => err(INVALID_PARAMS, "expected enabled boolean param"),
+            },
+            "get_lock_shift_params" => self.get_lock_shift_params(&p(&["axes"])),
+            "set_lock_shift_params" => match lock_shift_params(params) {
+                Ok(shift) => {
+                    let _ = self.call(Command::SetLockShift(shift));
+                    Ok("0".into())
+                }
+                Err(e) => err(INVALID_PARAMS, e),
             },
             "get_star_image" => self.star_image(&p(&["size"])),
             "capture_single_frame" => self.capture_single_frame(&p(&[
@@ -615,6 +669,39 @@ impl Context<'_> {
         };
         let _ = self.call(Command::SetDecGuideMode(mode));
         Ok("0".into())
+    }
+
+    /// PHD2's `get_lock_shift_params`; with `axes` of `x/y` or `camera`,
+    /// the rate the guider works to on the camera, in pixels an hour.
+    fn get_lock_shift_params(&mut self, p: &Params) -> MethodResult {
+        let st = self.status()?;
+        let camera = p
+            .get(0)
+            .and_then(Value::as_str)
+            .is_some_and(|a| a.eq_ignore_ascii_case("x/y") || a.eq_ignore_ascii_case("camera"));
+        let shift = if camera {
+            st.lock_shift_camera_rate.map(|r| LockShift {
+                rate: tomoshibi::transform::Point::new(r.x * 3600.0, r.y * 3600.0),
+                units: ShiftUnits::Pixels,
+                mount_coords: false,
+            })
+        } else {
+            st.lock_shift
+        };
+        let mut o = Obj::new().bool("enabled", st.lock_shift_enabled);
+        if let Some(l) = shift {
+            o = o
+                .raw("rate", point(l.rate.x, l.rate.y))
+                .str(
+                    "units",
+                    match l.units {
+                        ShiftUnits::Arcsec => "arcsec/hr",
+                        ShiftUnits::Pixels => "pixels/hr",
+                    },
+                )
+                .str("axes", if l.mount_coords { "RA/Dec" } else { "X/Y" });
+        }
+        Ok(o.done())
     }
 
     fn star_image(&mut self, p: &Params) -> MethodResult {

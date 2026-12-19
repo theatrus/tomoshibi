@@ -14,6 +14,8 @@ use std::sync::mpsc::Sender;
 use tomoshibi::calibration::DecGuideMode;
 use tomoshibi::control::{ControlFailure, SettleParams};
 use tomoshibi::exposure::ExposureDelay;
+use tomoshibi::guider::LockShift;
+use tomoshibi::profile::RigProfile;
 use tomoshibi::saved_calibration::SavedCalibration;
 use tomoshibi::transform::{GuidePulse, Point};
 use tomoshibi::{GuideFrame, Rect, Star};
@@ -77,6 +79,11 @@ pub enum Command {
     GuidePulse(GuidePulse),
     SetGuideOutputEnabled(bool),
     SetDecGuideMode(DecGuideMode),
+    /// Sets the lock shift rate, as PHD2's `SetLockPosShiftRate`, without
+    /// turning it on or off.
+    SetLockShift(LockShift),
+    /// Turns lock shift on or off.
+    EnableLockShift(bool),
     /// The pause between frames.
     SetExposureDelay(ExposureDelay),
     /// Takes one frame, when not looping.
@@ -104,6 +111,9 @@ pub enum Command {
     StarImage,
     /// The calibration in use, as it would be saved.
     Calibration,
+    /// The profile as it now stands, with the saved calibration, to keep
+    /// it between sessions.
+    Profile,
     /// Stops the session's thread.
     Shutdown,
 }
@@ -124,6 +134,12 @@ pub struct Status {
     pub star: Option<Point>,
     pub guide_output_enabled: bool,
     pub dec_guide_mode: DecGuideMode,
+    /// The lock shift rate, if one has been set.
+    pub lock_shift: Option<LockShift>,
+    pub lock_shift_enabled: bool,
+    /// The lock shift rate on the camera, in pixels per second, once
+    /// guiding has worked it out.
+    pub lock_shift_camera_rate: Option<Point>,
     /// Arc-seconds per pixel, if the profile gives the scale.
     pub pixel_scale: Option<f64>,
     pub search_region: i32,
@@ -166,6 +182,7 @@ pub enum Reply {
     Status(Box<Status>),
     Frame(Option<FrameSnapshot>),
     Calibration(Option<Box<SavedCalibration>>),
+    Profile(Box<RigProfile>),
 }
 
 #[derive(Clone, Debug, PartialEq)]

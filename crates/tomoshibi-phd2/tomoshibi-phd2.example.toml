@@ -1,0 +1,51 @@
+# tomoshibi-phd2 configuration. Copy it to tomoshibi-phd2.toml beside the
+# program, or to %APPDATA%\tomoshibi\phd2.toml (~/.config/tomoshibi/phd2.toml
+# elsewhere). Relative folders are taken from this file's folder.
+
+# Where profiles and their saved calibrations are kept, and where the guide
+# and debug logs go. By default: the configuration folder's "tomoshibi"
+# folder, and "logs" inside it.
+# state_dir = "state"
+# log_dir = "logs"
+
+# Listen on one address only; by default every interface, as PHD2 does, on
+# port 4400 + instance - 1.
+# bind = "127.0.0.1:4400"
+
+[[profile]]
+name = "Guide scope"
+# instance = 1            # the PHD2 instance (-i=N) this profile is for
+mount_class = "worm"      # worm, strain-wave or encoder: PHD2's starting settings
+focal_length_mm = 240
+# pixel_size_um = 3.75    # by default the camera's
+# bayer = false           # a colour guide camera
+exposure_ms = 2000
+guide_speed = 0.5         # multiples of sidereal
+
+# A camera through PulsarFab regain. The model is as `tomoshibi-phd2
+# --list-cameras` prints it; without one the first camera found is used.
+[profile.camera]
+driver = "regain"
+# model = "ZWO ASI120MM Mini"
+# serial = "..."
+# direct = false          # regain's SDK-free USB backend instead of the SDK
+# gain = 120
+# offset = 8
+# The ZWO SDK library for the SDK backend; by default ASICamera2.dll beside
+# regain-device. NINA's Regain plugin folder has one:
+# sdk = 'C:\Users\you\AppData\Local\NINA\Plugins\3.0.0\Regain\ASICamera2.dll'
+# simulate = true         # regain's simulated camera, opening no hardware
+
+# Until mount drivers come, the stub mount accepts pulses and moves nothing:
+# the guider loops, finds stars and takes darks, but cannot calibrate.
+[profile.mount]
+driver = "stub"
+
+# A synthetic star field over a synthetic mount, to try the guider without
+# equipment: camera and mount both "synthetic".
+# [[profile]]
+# name = "Synthetic"
+# instance = 2
+# focal_length_mm = 200
+# camera = { driver = "synthetic" }
+# mount = { driver = "synthetic" }

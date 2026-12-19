@@ -22,9 +22,11 @@ pub mod event;
 pub mod runner;
 pub mod session;
 pub mod sim;
+pub mod stub;
 pub mod watchdog;
 
 pub use command::{Command, CommandError, ExposureSetting, Reply, Status};
 pub use event::{AppState, Event, EventRecord};
 pub use runner::{Handle, Runner};
 pub use session::{Session, SessionConfig};
+pub use stub::StubOutput;

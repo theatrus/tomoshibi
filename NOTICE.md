@@ -73,3 +73,12 @@ in `LICENSES/PHD2-MPI-IS-GP.txt`.
 In `crates/tomoshibi-runtime`, every file but `session.rs` is original
 work. `session.rs` ports PHD2's fault handling; the frame loop around it is
 original. In `crates/tomoshibi-server`, `format.rs` is original work.
+`crates/tomoshibi-regain` and `crates/tomoshibi-phd2` are original work
+and contain no PHD2 code.
+
+`tomoshibi-regain` and `tomoshibi-phd2` depend on PulsarFab regain
+(https://github.com/pulsarfab/regain), copyright 2026 Yann Ramin, under
+the Apache License 2.0, whose text is in `LICENSES/regain-Apache-2.0.txt`.
+The `regain-device` and `tomoshibi-phd2` programs include regain's code.
+Neither includes the ZWO or QHY SDK libraries, which regain loads at run
+time from a path the user gives.

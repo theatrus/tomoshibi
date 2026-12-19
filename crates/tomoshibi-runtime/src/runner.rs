@@ -93,6 +93,18 @@ impl Runner {
         self.handle.clone()
     }
 
+    /// Whether the session has stopped, after a shutdown command.
+    pub fn is_finished(&self) -> bool {
+        self.thread.is_finished()
+    }
+
+    /// Waits for the session to stop, after a shutdown command, and gives
+    /// it back.
+    pub fn wait(self) -> Session {
+        drop(self.handle);
+        self.thread.join().expect("the session thread panicked")
+    }
+
     /// Stops the session and gives it back.
     pub fn shutdown(self) -> Session {
         let _ = self.handle.call(Command::Shutdown);

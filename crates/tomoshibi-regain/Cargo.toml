@@ -1,0 +1,31 @@
+[package]
+name = "tomoshibi-regain"
+description = "PulsarFab regain cameras as tomoshibi guide cameras, and the regain worker built from the same release."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[features]
+default = ["worker"]
+# Builds `regain-device`, the camera worker the adapter starts. A worker
+# must come from the same regain commit as regain-core.
+worker = ["dep:regain-zwo", "dep:regain-qhy"]
+
+[[bin]]
+name = "regain-device"
+path = "src/bin/regain-device.rs"
+required-features = ["worker"]
+
+[dependencies]
+tomoshibi = { path = "../tomoshibi" }
+tomoshibi-runtime = { path = "../tomoshibi-runtime" }
+regain-core = { git = "https://github.com/pulsarfab/regain", rev = "22344884d08effd0c816d732cce2f94c3f5fcfdf" }
+regain-zwo = { git = "https://github.com/pulsarfab/regain", rev = "22344884d08effd0c816d732cce2f94c3f5fcfdf", default-features = false, features = ["asi-sdk", "asi-direct"], optional = true }
+regain-qhy = { git = "https://github.com/pulsarfab/regain", rev = "22344884d08effd0c816d732cce2f94c3f5fcfdf", optional = true }
+anyhow = "1"
+tokio = { version = "1", features = ["rt", "time"] }
+serde_json = "1"
+
+[lints]
+workspace = true

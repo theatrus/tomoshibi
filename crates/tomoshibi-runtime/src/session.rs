@@ -627,6 +627,14 @@ impl Session {
                 self.mount.settings.dec_guide_mode = mode;
                 Ok(Reply::Ok)
             }
+            Command::SetLockShift(shift) => {
+                self.guider.set_lock_shift(Some(shift), &self.mount);
+                Ok(Reply::Ok)
+            }
+            Command::EnableLockShift(enable) => {
+                self.guider.enable_lock_shift(enable);
+                Ok(Reply::Ok)
+            }
             Command::SetExposureDelay(delay) => {
                 self.config.profile.exposure_delay = delay;
                 Ok(Reply::Ok)
@@ -681,6 +689,7 @@ impl Session {
             Command::Calibration => {
                 Ok(Reply::Calibration(self.current_calibration().map(Box::new)))
             }
+            Command::Profile => Ok(Reply::Profile(Box::new(self.config.profile.clone()))),
             Command::Shutdown => {
                 self.stop_capture();
                 if self.job.is_some() {
@@ -726,6 +735,13 @@ impl Session {
             && let Err(e) = self.camera.connect()
         {
             result = Err(CommandError::Device(e));
+        }
+        // a profile that gives no pixel size takes the camera's
+        if self.camera.is_connected()
+            && self.config.profile.pixel_size_um <= 0.0
+            && let Some(px) = self.camera.properties().pixel_size_um
+        {
+            self.config.profile.pixel_size_um = px;
         }
         if !self.output.is_connected()
             && let Err(e) = self.output.connect()
@@ -1256,6 +1272,9 @@ impl Session {
             star: self.guider.current_position(),
             guide_output_enabled: self.mount.guiding_enabled(),
             dec_guide_mode: self.mount.settings.dec_guide_mode,
+            lock_shift: self.guider.lock_shift(),
+            lock_shift_enabled: self.guider.lock_shift_enabled(),
+            lock_shift_camera_rate: self.guider.lock_shift_camera_rate(),
             pixel_scale: profile.pixel_scale(),
             search_region: profile.search_region,
             frame_size: self

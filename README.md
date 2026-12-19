@@ -11,7 +11,9 @@ The engine opens no device and reads no clock. Frames and time are inputs,
 so the same code runs against a camera, a recording or a synthetic frame.
 `tomoshibi-runtime` runs it against a camera and a guide output through two
 small traits, and `tomoshibi-server` lets programs written for PHD2 drive it
-over PHD2's own protocol.
+over PHD2's own protocol. `tomoshibi-phd2` puts them together as a program
+NINA can start in place of PHD2, with cameras through
+[PulsarFab regain](https://github.com/pulsarfab/regain).
 
 ## Status
 
@@ -35,6 +37,7 @@ guided a real telescope.
 | Saving and restoring the calibration, with the guide speed and pixel size checks | `mount.cpp`, `myframe.cpp`, `guider.cpp` | Ported; serialisable with the `serde` feature; tested end to end, including across a meridian flip |
 | The frame loop, commands and events, camera timeouts and reconnects, failed and refused pulses, dark and defect map runs | `myframe.cpp`, `myframe_events.cpp`, `camera.cpp`, `guider.cpp` | `tomoshibi-runtime`; the fault handling is ported, the loop around it original; whole sessions tested on a synthetic rig |
 | The event server: JSON-RPC methods and events over TCP | `event_server.cpp` | `tomoshibi-server`; ported, tested over TCP against a synthetic session |
+| A guider program NINA starts in place of PHD2: regain cameras, a stub mount, saved profiles | none; original | `tomoshibi-phd2`; tested as NINA drives PHD2, on the synthetic rig and regain's simulated camera; not yet with real NINA or a real camera |
 | Synthetic guide frames | none; original | `tomoshibi-synth` |
 | The camera-to-mount transform, flips, and adjustment for declination, rotator and binning | `mount.cpp` | Ported, unit tested |
 | Calibration and its sanity checks | `scope.cpp` | Ported, tested end to end on synthetic frames |
@@ -359,8 +362,52 @@ would: connecting, guiding, dithering and stopping, with the events of a
 request sent before its response; the events a second client is sent on
 connect; settings, manual pulses, single frames and star images; and
 PHD2's errors for bad requests, batches, notifications and overlong
-lines. The methods tomoshibi cannot serve yet (guide algorithm
-parameters, lock shift, coolers, saving images) answer with an error.
+lines. Lock shift is served as PHD2 serves it, since NINA asks for it
+each time guiding starts. The methods tomoshibi cannot serve yet (guide
+algorithm parameters, coolers, saving images) answer with an error.
+
+## Using it with NINA
+
+`tomoshibi-phd2` is a PHD2 for NINA. Build it with its camera worker:
+
+```sh
+cargo build --release -p tomoshibi-phd2 -p tomoshibi-regain
+```
+
+and keep `tomoshibi-phd2` and `regain-device` together in one folder. The
+worker must come from this build: regain's worker and library speak the
+protocol of one regain commit, so the `regain-device` from NINA's Regain
+plugin will not do. Copy `crates/tomoshibi-phd2/tomoshibi-phd2.example.toml`
+beside the program as `tomoshibi-phd2.toml`, name the camera, and point
+`sdk` at a ZWO SDK library (NINA's Regain plugin folder has one) or set
+`direct = true`. `tomoshibi-phd2 --list-cameras` prints what regain sees.
+
+In NINA, choose PHD2 as the guider and set its PHD2 path to
+`tomoshibi-phd2.exe`. NINA starts it as it starts PHD2, with `-i=N`, and
+waits for it to be ready; on Windows the program has no window, so that
+NINA's wait for its window to be ready ends at once. NINA then connects
+to port 4400 (4400 + N - 1 for instance N), connects the equipment, and
+guides, dithers, pauses and stops it as it does PHD2. Shutting the guider
+down from NINA ends the program.
+
+There are no mount drivers yet, so the mount is a stub that accepts guide
+pulses and moves nothing: with a real camera the guider loops, chooses a
+star and takes darks, but calibration fails, because the star never moves.
+For the whole of guiding, a profile with a synthetic camera and mount
+(the default when there is no configuration file) guides a simulated
+drifting mount in real time.
+
+The program keeps each profile, with its calibration, as JSON in its state
+folder, saved whenever the calibration changes and on exit, and restores
+the calibration when the equipment connects, as PHD2 does. It writes a
+PHD2 guide log and a debug log to its log folder.
+
+What has been checked: a test starts the program and drives it with
+NINA's sequence of calls (connect, guide with calibration, dither, pause,
+stop, shut down, then a second run that guides on the restored
+calibration), and a .NET program starts it exactly as NINA's
+`StartPHD2Process` does and drives regain's simulated camera through the
+worker. It has not been run under NINA itself, nor with a real camera.
 
 ## Crates
 
@@ -371,6 +418,10 @@ parameters, lock shift, coolers, saving images) answer with an error.
 - **`tomoshibi-runtime`**: the frame loop, commands, events and fault
   handling, the device traits, the watchdog, and the synthetic rig.
 - **`tomoshibi-server`**: the PHD2-compatible event server.
+- **`tomoshibi-regain`**: regain cameras as guide cameras, and the
+  `regain-device` worker built from the same regain commit.
+- **`tomoshibi-phd2`**: the guider program for NINA and other PHD2
+  clients.
 
 ## How the port is done
 
@@ -502,6 +553,10 @@ cargo test --workspace --features tomoshibi/serde
 cargo clippy --workspace --all-targets -- -D warnings
 ```
 
+`tomoshibi-regain` and `tomoshibi-phd2` fetch regain from GitHub at a
+pinned commit. Their tests use regain's simulated camera and open no
+hardware.
+
 ## Licence
 
 BSD 3-Clause; see `LICENSE`. The ported code remains under the copyright of
@@ -510,3 +565,5 @@ Gaussian-process code PHD2 took from the Max Planck Society is under the
 licence in `LICENSES/MPI-IS-GP.txt`. The PHD2 guide logs and data used as
 test data are under the licence in `LICENSES/PHD2-MPI-IS-GP.txt`.
 `NOTICE.md` lists each ported file with its source and copyright holders.
+`tomoshibi-regain` and `tomoshibi-phd2` use PulsarFab regain, under the
+Apache License 2.0 in `LICENSES/regain-Apache-2.0.txt`.

@@ -5,10 +5,14 @@
 //! simulated mount and sky, with faults to inject.
 //!
 //! Time is the mount's: an exposure, a pulse or a pause between frames
-//! moves it on at once, so a night's session runs in moments.
+//! moves it on at once, so a night's session runs in moments. In real
+//! time ([`SimRig::realtime`]) the camera and output take as long as real
+//! ones, and the mount keeps up with the wall clock, for use with the
+//! system clock.
 
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::{Duration, Instant};
 
 use tomoshibi::calibration::Coordinates;
 use tomoshibi::transform::{GuidePulse, PierSide, Pointing};
@@ -61,6 +65,9 @@ pub struct SimSky {
     pub pixel_size_um: Option<f64>,
     /// Unix time when the mount's clock reads zero.
     pub unix_epoch: f64,
+    /// When the mount's clock read zero, in real time; `None` for
+    /// simulated time.
+    pub realtime: Option<Instant>,
     shutter_closed: bool,
     camera_connected: bool,
     output_connected: bool,
@@ -140,6 +147,7 @@ impl SimRig {
             has_shutter: false,
             pixel_size_um: Some(3.75),
             unix_epoch: 1_797_638_400.0,
+            realtime: None,
             shutter_closed: false,
             camera_connected: false,
             output_connected: false,
@@ -150,6 +158,12 @@ impl SimRig {
         Self {
             sky: Arc::new(Mutex::new(sky)),
         }
+    }
+
+    /// Runs the rig in real time from now, for use with the system clock.
+    pub fn realtime(self) -> Self {
+        self.sky().realtime = Some(Instant::now());
+        self
     }
 
     /// The sky, to inspect it or inject faults.
@@ -206,6 +220,19 @@ impl GuideCamera for SimCamera {
     }
 
     fn capture(&mut self, exposure_ms: u32, timeout_ms: u32) -> Result<GuideFrame, DeviceError> {
+        let realtime = self.rig.sky().realtime;
+        if let Some(start) = realtime {
+            std::thread::sleep(Duration::from_millis(u64::from(exposure_ms)));
+            // bring the mount to the start of the exposure; it is waited
+            // out below
+            let mut sky = self.rig.sky();
+            let target =
+                (start.elapsed().as_millis() as u64).saturating_sub(u64::from(exposure_ms));
+            let now = sky.mount.time_ms();
+            if target > now {
+                sky.mount.wait(target - now);
+            }
+        }
         let mut sky = self.rig.sky();
         if !sky.camera_connected {
             return Err(DeviceError::NotConnected);
@@ -277,6 +304,10 @@ impl GuideOutput for SimOutput {
         };
         sky.mount.pulse(direction, pulse.duration_ms.max(0) as u32);
         sky.pulses.push(pulse);
+        if sky.realtime.is_some() {
+            drop(sky);
+            std::thread::sleep(Duration::from_millis(pulse.duration_ms.max(0) as u64));
+        }
         Ok(())
     }
 

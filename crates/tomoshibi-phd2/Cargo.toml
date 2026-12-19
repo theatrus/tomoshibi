@@ -1,0 +1,29 @@
+[package]
+name = "tomoshibi-phd2"
+description = "A PHD2-compatible guider: tomoshibi behind PHD2's event server, for NINA and other PHD2 clients, with regain cameras."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "tomoshibi-phd2"
+path = "src/main.rs"
+
+[dependencies]
+tomoshibi = { path = "../tomoshibi", features = ["serde"] }
+tomoshibi-synth = { path = "../tomoshibi-synth" }
+tomoshibi-runtime = { path = "../tomoshibi-runtime" }
+tomoshibi-server = { path = "../tomoshibi-server" }
+tomoshibi-regain = { path = "../tomoshibi-regain", default-features = false }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+toml = "0.9"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+
+# Windows needs two system calls to be started by NINA; see src/launch.rs.
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
