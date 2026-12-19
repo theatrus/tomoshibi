@@ -27,6 +27,8 @@ guided a real telescope.
 | Rig profiles and mount-type presets | none; original | Unit tested; serialisable with the `serde` feature |
 | Setup expert: calibrate, grade, measure, apply | none; original, built on the ported parts | Tested end to end on synthetic worm-gear, strain-wave and encoder mounts |
 | PHD2 guide log writer, with the settings summaries in its headers | `guidinglog.cpp`, and `GetSettingsSummary` in `myframe.cpp`, `camera.cpp`, `mount.cpp`, `scope.cpp`, `guider_multistar.cpp` and the algorithms | Ported; its logs read back and replay exactly, tested end to end on synthetic frames |
+| Frame pipeline: dark library, defect maps and their builder, the colour pass, software binning, noise reduction, frame statistics | `image_math.cpp`, `camera.cpp`, `darks_dialog.cpp`, `Refine_DefMap.cpp`, `usImage.cpp`, `worker_thread.cpp` | Ported, unit tested and tested end to end on synthetic frames |
+| Automatic exposure, time lapse and variable delay | `myframe.cpp`, `guider_multistar.cpp` | Ported, unit tested and tested end to end |
 | Synthetic guide frames | none; original | `tomoshibi-synth` |
 | The camera-to-mount transform, flips, and adjustment for declination, rotator and binning | `mount.cpp` | Ported, unit tested |
 | Calibration and its sanity checks | `scope.cpp` | Ported, tested end to end on synthetic frames |
@@ -285,6 +287,35 @@ The mount-type presets are tomoshibi's starting points, not PHD2's,
 except for encoders, where they follow PHD2's wizard and Guiding
 Assistant. The measurements replace them.
 
+## The frame pipeline on synthetic frames
+
+A camera's frame goes through the pipeline before the guider sees it, in
+PHD2's order: the defect map, or the dark for the exposure; the 2x2
+luminance pass for a colour sensor; software binning; noise reduction;
+then the frame statistics. Darks and defects apply at the camera's own
+binning, so one dark library serves every software binning level.
+
+The tests give the 240-pixel sensor a fixed pattern: a dark-current glow
+from one corner, 60 hot pixels (three of them inside the search region
+around the guide star, the brightest at 30,000 ADU, well above the star's
+peak) and 10 cold pixels. On three seeds each:
+
+| Frames | Result |
+|---|---|
+| Raw | Guiding never gets going: the star finder sticks to the hot pixel, so calibration sees no movement, or no star is chosen |
+| A dark library, 10 darks averaged | Guiding within 0.15 px of a sensor with no pattern |
+| A defect map built from the same master dark | Every one of the 70 planted defects found, nothing else; guiding within 0.15 px of a clean sensor |
+| A 3x3 median alone | Gets past the isolated hot pixels; within 0.3 px of a clean sensor |
+| A 2x2 mean alone | Not enough: a quarter of 30,000 ADU still outshines the star |
+
+Software binning at 2 puts a star at ((x - 0.5) / 2, (y - 0.5) / 2) to
+within 0.05 px, and guiding in binned pixels holds the mount as well.
+Automatic exposure settles on its target SNR (40, with SNR growing with
+the square root of the exposure) within 10%, and goes back to the longest
+exposure when the star is lost. With automatic exposure, the mass check
+compares mass per unit of exposure, as PHD2's does, so the changing
+exposure is not taken for a different star while a cloud still is.
+
 ## Crates
 
 - **`tomoshibi`**: the engine.
@@ -335,6 +366,9 @@ These behaviours look odd but are PHD2's, and are kept:
   calibration with an unknown declination as poor.
 - The calibration assistant's suggested declination for a far-north or
   far-south site is truncated to whole degrees.
+- Dark subtraction adds the dark's median back as a pedestal. PHD2's
+  comment says the dark's median less the light's, but the light's median
+  is not yet computed when the dark is subtracted.
 
 Where the port differs from PHD2, the code says so. So far:
 
@@ -347,7 +381,6 @@ Where the port differs from PHD2, the code says so. So far:
   timeout read the clock.
 - PHD2's pulse limit warning waits out a 2-minute grace period; the port
   flags the run and leaves the wait to the caller.
-- The mass check does not support automatic exposure.
 - The controller takes guide and dither requests between frames and
   carries them on from the next frame, so it chooses a star from the next
   frame rather than the last.
@@ -386,6 +419,21 @@ Where the port differs from PHD2, the code says so. So far:
   PHD2 Log Viewer takes no notice of that line.
 - PHD2 writes a log header's altitude and azimuth from unset values when
   the site is unknown; the port writes them as unknown.
+- The defect map builder keeps every pixel past its threshold. PHD2 keeps
+  one of any pixels the same distance from their surroundings, such as
+  hot pixels saturated at the same level.
+- Software binning at 2 and 4 drops rows and columns that do not fill a
+  bin, as PHD2 does at 3; PHD2 reads past the end of such a frame. The
+  3x3 median, the defect repair and the defect map builder's filter stop
+  at the edges of frames too small for them, where PHD2 reads outside.
+- A defect added by hand is placed on the sensor from a star position on
+  a processed frame, allowing for software binning and the frame's place
+  on the sensor. PHD2 uses the position as it is.
+- Darks and defect maps are the caller's to keep; the defect map's text
+  format is PHD2's. PHD2's dark library also checks the camera and
+  binning it was taken with; the port checks the frame size.
+- Exposure and the wait between frames are answers for the caller, who
+  takes the frames.
 - The calibration assistant slews the mount itself; the port returns the
   slews as a plan for the caller. Its dialog, and the new-profile
   wizard's camera connection and split of hardware and software binning,

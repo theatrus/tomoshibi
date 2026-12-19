@@ -33,6 +33,11 @@
 //!   through the algorithms, to check the port against PHD2's output.
 //! - [`log_writer::GuideLogWriter`], PHD2's guide log writer, whose logs
 //!   PHD2 Log Viewer and [`guide_log`] read.
+//! - [`pipeline::FramePipeline`], the path from a camera frame to the
+//!   guider: [`darks`] (the dark library, defect maps and their builder)
+//!   and [`image`] (software binning, noise reduction, frame statistics).
+//! - [`exposure`], PHD2's automatic exposure, time lapse and variable
+//!   delay.
 //! - [`setup`], PHD2's calibration step calculator, new-profile settings
 //!   and calibration assistant.
 //! - [`profile::RigProfile`], a rig's settings in one place, with
@@ -52,14 +57,18 @@ pub mod autofind;
 pub mod backlash;
 pub mod calibration;
 pub mod control;
+pub mod darks;
 pub mod direction;
 pub mod dither;
 pub mod expert;
+pub mod exposure;
 pub mod frame;
 pub mod guide_log;
 pub mod guider;
+pub mod image;
 pub mod log_writer;
 pub mod mount;
+pub mod pipeline;
 pub mod profile;
 pub mod setup;
 pub mod star;

@@ -112,6 +112,27 @@ impl GuideFrame {
         &self.data
     }
 
+    /// The pixels, to change in place.
+    pub fn data_mut(&mut self) -> &mut [u16] {
+        &mut self.data
+    }
+
+    /// The pixels, giving up the frame.
+    pub fn into_data(self) -> Vec<u16> {
+        self.data
+    }
+
+    /// The part of the frame that holds valid pixels: the subframe, or
+    /// the whole frame.
+    pub fn valid_rect(&self) -> Rect {
+        self.subframe.unwrap_or(Rect {
+            x: 0,
+            y: 0,
+            width: self.width as i32,
+            height: self.height as i32,
+        })
+    }
+
     /// The part of the frame that holds valid pixels, if the camera read
     /// only part of it.
     pub fn subframe(&self) -> Option<Rect> {

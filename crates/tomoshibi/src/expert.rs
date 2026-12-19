@@ -420,7 +420,7 @@ impl SetupExpert {
         setup.focal_length_mm = f64::from(profile.focal_length_mm);
         setup.pixel_size_um = profile.pixel_size_um;
         setup.binning = profile.binning;
-        setup.max_hw_binning = profile.binning.max(1);
+        setup.max_hw_binning = profile.max_hw_binning.max(1);
         setup.has_hp_encoders = profile.mount_class.has_hp_encoders();
         setup.calibration_issue = self.calibration_issue;
         setup.calibration_details = self.calibration_details.clone();

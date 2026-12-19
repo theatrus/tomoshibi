@@ -169,8 +169,12 @@ pub enum Pause {
 pub struct FrameContext {
     /// When the frame was taken, in milliseconds on any steady clock.
     pub time_ms: u64,
-    /// The exposure length; a change restarts the mass check.
+    /// The exposure length; a change restarts the mass check unless the
+    /// exposure is automatic.
     pub exposure_ms: u32,
+    /// Whether the exposure is chosen automatically, in which case the
+    /// mass check compares mass per unit of exposure.
+    pub auto_exposure: bool,
     /// The mount's coordinates, if it reports them, for calibration.
     pub coordinates: Option<Coordinates>,
     /// Where the scope points, for calibration and the start of guiding.
@@ -247,6 +251,7 @@ struct MassChecker {
     high_mass: f64,
     low_mass: f64,
     exposure_ms: u32,
+    auto_exposure: bool,
 }
 
 impl MassChecker {
@@ -262,12 +267,27 @@ impl MassChecker {
         self.low_mass = 9e99;
     }
 
-    /// PHD2 restarts the check when a fixed exposure changes. Automatic
-    /// exposure, which PHD2 also handles, is not supported here.
-    fn set_exposure(&mut self, exposure_ms: u32) {
-        if exposure_ms != self.exposure_ms {
+    /// PHD2 restarts the check when a fixed exposure changes, or when
+    /// automatic exposure is turned on or off. With automatic exposure it
+    /// compares mass per millisecond of exposure instead.
+    fn set_exposure(&mut self, exposure_ms: u32, auto_exposure: bool) {
+        if auto_exposure != self.auto_exposure {
+            self.auto_exposure = auto_exposure;
             self.exposure_ms = exposure_ms;
             self.reset();
+        } else if exposure_ms != self.exposure_ms {
+            self.exposure_ms = exposure_ms;
+            if !auto_exposure {
+                self.reset();
+            }
+        }
+    }
+
+    fn adjusted(&self, mass: f64) -> f64 {
+        if self.auto_exposure {
+            mass / f64::from(self.exposure_ms)
+        } else {
+            mass
         }
     }
 
@@ -276,6 +296,7 @@ impl MassChecker {
         while self.data.front().is_some_and(|e| e.0 < oldest) {
             self.data.pop_front();
         }
+        let mass = self.adjusted(mass);
         self.data.push_back((now_ms, mass));
     }
 
@@ -300,6 +321,7 @@ impl MassChecker {
         let high = self.high_mass * (1.0 + threshold);
         // a large spike is rejected even when the sky has dimmed the median
         let spike = med * (1.0 + 2.0 * threshold);
+        let mass = self.adjusted(mass);
         mass < low || mass > high || mass > spike
     }
 }
@@ -1266,7 +1288,8 @@ impl Guider {
         report.star = Some(new_star);
 
         if let Some(threshold) = self.settings.mass_change_threshold {
-            self.mass_checker.set_exposure(ctx.exposure_ms);
+            self.mass_checker
+                .set_exposure(ctx.exposure_ms, ctx.auto_exposure);
             if self.mass_checker.check(new_star.mass, threshold) {
                 if let Some(p) = self.primary.as_mut() {
                     p.result = FindResult::MassChange;
@@ -1551,6 +1574,31 @@ mod tests {
         assert!(!m.check(1100.0, 0.5));
         assert!(m.check(2100.0, 0.5)); // over twice the median
         assert!(m.check(400.0, 0.5)); // under half the low-water mark
+    }
+
+    #[test]
+    fn mass_checker_compares_mass_per_exposure_when_automatic() {
+        let mut m = MassChecker::new();
+        // a fixed exposure that changes starts the check over
+        m.set_exposure(2000, false);
+        for t in 0..5 {
+            m.append(t * 1000, 2000.0);
+        }
+        m.set_exposure(1000, false);
+        assert!(m.data.is_empty());
+        // automatic: the same star at half the exposure has half the mass,
+        // which is no change
+        m.set_exposure(2000, true);
+        for t in 0..5 {
+            m.append(t * 1000, 2000.0);
+        }
+        m.set_exposure(1000, true);
+        assert_eq!(m.data.len(), 5);
+        assert!(!m.check(1000.0, 0.5));
+        assert!(m.check(2500.0, 0.5));
+        // turning automatic exposure off starts over
+        m.set_exposure(1000, false);
+        assert!(m.data.is_empty());
     }
 
     #[test]

@@ -92,14 +92,7 @@ pub const GUIDE_COLUMNS: &str = "Frame,Time,mount,dx,dy,RARawDistance,DECRawDist
 /// The calibration step columns.
 pub const CALIBRATION_COLUMNS: &str = "Direction,Step,dx,dy,x,y,Dist";
 
-/// PHD2's image noise reduction choices.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum NoiseReduction {
-    #[default]
-    None,
-    Mean2x2,
-    Median3x3,
-}
+pub use crate::image::NoiseReduction;
 
 /// The guide camera, as PHD2's camera summary gives it.
 #[derive(Clone, Debug, PartialEq)]

@@ -18,8 +18,11 @@ use crate::algorithm::{
 };
 use crate::backlash::BacklashComp;
 use crate::calibration::{CalibrationSettings, DecGuideMode};
+use crate::exposure::{AutoExposure, ExposureDelay};
 use crate::guider::GuiderSettings;
+use crate::image::{NoiseReduction, hw_and_sw_binning};
 use crate::mount::{GuideMount, GuideMountSettings};
+use crate::pipeline::PipelineSettings;
 
 /// What drives the mount, which decides the starting settings.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -243,10 +246,20 @@ pub struct RigProfile {
     pub focal_length_mm: u32,
     /// Guide camera pixel size, unbinned.
     pub pixel_size_um: f64,
+    /// The combined binning: the camera's, then software binning beyond
+    /// it.
     pub binning: u32,
+    /// The camera's largest hardware binning.
+    pub max_hw_binning: u32,
+    /// A colour guide camera.
+    pub bayer: bool,
+    pub noise_reduction: NoiseReduction,
     /// The mount's guide speed as a multiple of sidereal.
     pub guide_speed: f64,
+    /// The exposure, or the one to start from with automatic exposure.
     pub exposure_ms: u32,
+    pub auto_exposure: Option<AutoExposure>,
+    pub exposure_delay: ExposureDelay,
 
     pub calibration_step_ms: i32,
     pub calibration_distance: i32,
@@ -282,8 +295,13 @@ impl Default for RigProfile {
             focal_length_mm: 0,
             pixel_size_um: 0.0,
             binning: 1,
+            max_hw_binning: 1,
+            bayer: false,
+            noise_reduction: NoiseReduction::None,
             guide_speed: crate::setup::DEFAULT_GUIDE_SPEED,
             exposure_ms: 1000,
+            auto_exposure: None,
+            exposure_delay: ExposureDelay::default(),
             calibration_step_ms: cal.step_ms,
             calibration_distance: cal.distance as i32,
             assume_orthogonal: cal.assume_orthogonal,
@@ -309,6 +327,25 @@ impl Default for RigProfile {
 }
 
 impl RigProfile {
+    /// The frame pipeline's settings: the combined binning split into
+    /// hardware and software binning as PHD2 splits it.
+    pub fn pipeline_settings(&self) -> PipelineSettings {
+        let combined = self.binning.clamp(1, u32::from(u8::MAX)) as u8;
+        let max_hw = self.max_hw_binning.clamp(1, u32::from(u8::MAX)) as u8;
+        let (hardware_binning, software_binning) = hw_and_sw_binning(max_hw, combined);
+        PipelineSettings {
+            hardware_binning,
+            software_binning,
+            bayer: self.bayer,
+            noise_reduction: self.noise_reduction,
+        }
+    }
+
+    /// The exposure to start with: the longest with automatic exposure.
+    pub fn starting_exposure_ms(&self) -> u32 {
+        self.auto_exposure.map_or(self.exposure_ms, |a| a.reset())
+    }
+
     /// Arc-seconds per guide pixel, when the optics are known.
     pub fn pixel_scale(&self) -> Option<f64> {
         (self.focal_length_mm > 0 && self.pixel_size_um > 0.0).then(|| {
@@ -525,5 +562,22 @@ mod tests {
         let m = p.build_mount();
         assert!(m.backlash().is_enabled());
         assert_eq!(m.backlash().pulse_width(), 450);
+    }
+    #[test]
+    fn the_profile_splits_binning_as_phd2_does() {
+        let mut p = RigProfile {
+            binning: 4,
+            max_hw_binning: 2,
+            ..RigProfile::default()
+        };
+        let s = p.pipeline_settings();
+        assert_eq!((s.hardware_binning, s.software_binning), (2, 2));
+        p.max_hw_binning = 1;
+        p.binning = 3;
+        let s = p.pipeline_settings();
+        assert_eq!((s.hardware_binning, s.software_binning), (1, 3));
+        assert_eq!(p.starting_exposure_ms(), p.exposure_ms);
+        p.auto_exposure = Some(AutoExposure::default());
+        assert_eq!(p.starting_exposure_ms(), 5000);
     }
 }

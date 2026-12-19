@@ -29,6 +29,10 @@ copyright lines.
 | `crates/tomoshibi/src/control.rs` | `src/phdcontrol.cpp`, `src/phdcontrol.h` | Andy Galasso |
 | `crates/tomoshibi/src/assistant.rs` | `src/guiding_assistant.cpp`, `src/guiding_assistant.h`, `src/guide_algorithm.cpp`, `src/myframe.h`, `src/camera.cpp` | Andy Galasso; Bruce Waddington; Craig Stark; Bret McKee |
 | `crates/tomoshibi/src/setup.rs` | `src/calstep_dialog.cpp`, `src/profile_wizard.cpp`, `src/scope.cpp`, `src/advanced_dialog.cpp`, `src/calibration_assistant.cpp` | Bruce Waddington; Craig Stark |
+| `crates/tomoshibi/src/image.rs` | `src/image_math.cpp`, `src/image_math.h`, `src/usImage.cpp`, `src/camera.cpp` | Craig Stark; openphdguiding.org |
+| `crates/tomoshibi/src/darks.rs` | `src/image_math.cpp`, `src/camera.cpp`, `src/darks_dialog.cpp`, `src/Refine_DefMap.cpp` | Craig Stark; Bruce Waddington |
+| `crates/tomoshibi/src/exposure.rs` | `src/myframe.cpp`, `src/guider_multistar.cpp` | Craig Stark; Bret McKee; Bruce Waddington |
+| `crates/tomoshibi/src/pipeline.rs` | `src/camera.cpp`, `src/cam_zwo.cpp`, `src/worker_thread.cpp` | Craig Stark; Robin Glover; Andy Galasso; Bret McKee |
 | `crates/tomoshibi/src/log_writer.rs` | `src/guidinglog.cpp`, `src/guidinglog.h`, `src/myframe.cpp`, `src/guider_multistar.cpp`, `src/camera.cpp`, `src/mount.cpp`, `src/mount.h`, `src/scope.cpp`, `src/image_math.h` | Bret McKee; Craig Stark; Bruce Waddington; openphdguiding.org |
 | `crates/tomoshibi/src/algorithm/gaussian_process/mod.rs` | `src/guide_algorithm_gaussian_process.cpp` | Max Planck Society |
 
