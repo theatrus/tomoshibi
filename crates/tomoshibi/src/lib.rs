@@ -15,10 +15,14 @@
 //!   declination, rotator and binning, and the guide pulse lengths.
 //! - [`calibration::Calibrator`], PHD2's calibration, given star positions
 //!   and answering with guide pulses, and its sanity checks.
+//! - [`guider::Guider`], PHD2's guide loop: star tracking, calibration,
+//!   lost stars, the mass and jump checks, and multi-star guiding.
+//! - [`mount::GuideMount`], PHD2's guide step: the algorithms, the pulse
+//!   limits and the Dec guide mode.
 //! - [`guide_log`], a reader for PHD2 guide logs that replays them
 //!   through the algorithms, to check the port against PHD2's output.
-//! - [`stats::WindowedAxisStats`], the running statistics the Lowpass
-//!   algorithms use.
+//! - [`stats`], the running statistics the Lowpass algorithms and the
+//!   multi-star guider use.
 //!
 //! The port reproduces PHD2's behaviour before it improves on it. Where it
 //! differs, the item's documentation says so. See `NOTICE.md` for the
@@ -30,6 +34,8 @@ pub mod calibration;
 pub mod direction;
 pub mod frame;
 pub mod guide_log;
+pub mod guider;
+pub mod mount;
 pub mod star;
 pub mod stats;
 pub mod transform;

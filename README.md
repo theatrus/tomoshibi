@@ -12,7 +12,8 @@ so the same code runs against a camera, a recording or a synthetic frame.
 
 ## Status
 
-Early. tomoshibi cannot guide a telescope yet.
+Early. tomoshibi guides the synthetic mount from end to end; it has not
+guided a real telescope.
 
 | Part | PHD2 source | State |
 |---|---|---|
@@ -26,8 +27,11 @@ Early. tomoshibi cannot guide a telescope yet.
 | The camera-to-mount transform, flips, and adjustment for declination, rotator and binning | `mount.cpp` | Ported, unit tested |
 | Calibration and its sanity checks | `scope.cpp` | Ported, tested end to end on synthetic frames |
 | A synthetic mount | none; original, covering what `gear_simulator.cpp` models | `tomoshibi-synth` |
-| The guide loop and multi-star guiding | `guider*.cpp` | Not started |
-| Backlash compensation, dither and settle | `backlash_comp.cpp`, `phdcontrol.cpp` | Not started |
+| The guide loop: star tracking, lost stars, mass and jump checks, pause | `guider.cpp`, `guider_multistar.cpp` | Ported, tested end to end on synthetic frames |
+| Multi-star guiding | `guider_multistar.cpp` | Ported, tested end to end on synthetic frames |
+| Guide steps: algorithms, pulse limits, Dec guide mode | `mount.cpp`, `scope.cpp` | Ported, unit tested and tested end to end |
+| Dither, fast recentering after a dither, lock position shift | `guider.cpp`, `phdcontrol.cpp` | Not started |
+| Backlash compensation and settling | `backlash_comp.cpp`, `phdcontrol.cpp` | Not started |
 | Predictive PEC | `guide_algorithm_gaussian_process.cpp` | Not started |
 
 ## Checked against PHD2
@@ -90,6 +94,30 @@ cover:
 - a meridian flip and a slew to another declination, after which the
   adjusted calibration still guides
 
+## Guiding on synthetic frames
+
+The guider is given rendered frames from the synthetic mount, and its
+pulses are applied to the mount. It chooses a star, calibrates, and guides.
+The tests measure the guiding RMS from the mount's true pointing, which
+excludes the seeing in the frames.
+
+On a mount with drift, 6 arc-seconds of periodic error over 300 s and
+0.5 arc-seconds of seeing, at 1.5 arc-seconds per pixel and 2 s exposures,
+PHD2's default algorithms hold it to 0.38 to 0.48 px RMS over 11 seeds,
+against 4.2 px unguided. With seven stars that each wander by 0.6 px,
+multi-star guiding gives 0.43 to 0.75 px against 0.70 to 0.79 px with one
+star, better on 7 of 8 seeds and level on the eighth.
+
+The tests also cover:
+
+- the first frame of guiding, which only locks on the star
+- RA-only guiding, which sends no Dec pulses
+- pulses cut at the maximum length, with PHD2's warning after a run of them
+- a cloud: lost frames, no pulses, and the star picked up again
+- a jump in star mass, which drops the frame
+- pausing, which stops guide steps, and resuming, which clears history
+- a star lost before guiding, which is looked for where it was
+
 ## Crates
 
 - **`tomoshibi`**: the engine.
@@ -121,8 +149,14 @@ Where the port differs from PHD2, the code says so. So far:
 
 - With Dec guiding off, calibration finishes on the frame after the East
   moves; PHD2 finishes one frame later.
-- Calibration and the transform report advisories as values, where PHD2
-  shows alerts. The caller decides what to show.
+- Calibration, the transform and the guide loop report advisories and
+  events as values, where PHD2 shows alerts. The caller decides what to
+  show.
+- Time comes with each frame. PHD2's mass check, jump check and lost-star
+  timeout read the clock.
+- PHD2's pulse limit warning waits out a 2-minute grace period; the port
+  flags the run and leaves the wait to the caller.
+- The mass check does not support automatic exposure.
 
 ## Build and test
 

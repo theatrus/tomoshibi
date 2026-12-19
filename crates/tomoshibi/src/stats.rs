@@ -1,5 +1,5 @@
 // Ported from PHD2 (https://github.com/OpenPHDGuiding/phd2),
-// src/guiding_stats.cpp, at commit 9174a18.
+// src/guiding_stats.cpp and src/guiding_stats.h, at commit 9174a18.
 //
 // Created by Bruce Waddington
 // Copyright (c) 2018 Bruce Waddington
@@ -10,7 +10,10 @@
 //
 // Rust port copyright (c) 2026 the tomoshibi contributors.
 
-//! Running statistics over a window of guide star positions.
+//! Running statistics.
+//!
+//! [`DescriptiveStats`] is PHD2's running mean and deviation, which the
+//! multi-star guider keeps on the primary star's distance.
 //!
 //! This is the part of PHD2's `WindowedAxisStats` that the Lowpass
 //! algorithms use: the window, the median and the linear fit. The sums are
@@ -18,6 +21,58 @@
 //! and go, so the fit rounds the same way.
 
 use std::collections::VecDeque;
+
+/// A running mean and standard deviation (Welford), as PHD2's
+/// `DescriptiveStats`.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct DescriptiveStats {
+    count: u32,
+    running_s: f64,
+    running_mean: f64,
+}
+
+impl DescriptiveStats {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn add(&mut self, val: f64) {
+        self.count += 1;
+        if self.count == 1 {
+            self.running_mean = val;
+        } else {
+            let new_mean = self.running_mean + (val - self.running_mean) / f64::from(self.count);
+            self.running_s += (val - self.running_mean) * (val - new_mean);
+            self.running_mean = new_mean;
+        }
+    }
+
+    pub fn clear(&mut self) {
+        *self = Self::default();
+    }
+
+    pub fn count(&self) -> u32 {
+        self.count
+    }
+
+    pub fn mean(&self) -> f64 {
+        if self.count > 0 {
+            self.running_mean
+        } else {
+            0.0
+        }
+    }
+
+    /// The sample standard deviation. With one value PHD2 divides zero by
+    /// zero; this returns 0 there instead.
+    pub fn sigma(&self) -> f64 {
+        if self.count > 1 {
+            (self.running_s / f64::from(self.count - 1)).sqrt()
+        } else {
+            0.0
+        }
+    }
+}
 
 #[derive(Clone, Copy, Debug)]
 struct Entry {
@@ -134,6 +189,22 @@ impl WindowedAxisStats {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn descriptive_stats_match_a_direct_computation() {
+        let vals = [2.0, 4.0, 4.0, 4.0, 5.0, 5.0, 7.0, 9.0];
+        let mut d = DescriptiveStats::new();
+        for v in vals {
+            d.add(v);
+        }
+        assert_eq!(d.count(), 8);
+        assert!((d.mean() - 5.0).abs() < 1e-12);
+        // sample deviation: sum of squares 32 over 7
+        assert!((d.sigma() - (32.0_f64 / 7.0).sqrt()).abs() < 1e-12);
+        d.clear();
+        assert_eq!((d.count(), d.sigma()), (0, 0.0));
+    }
+
     use super::*;
 
     #[test]

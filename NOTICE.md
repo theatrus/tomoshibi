@@ -11,7 +11,7 @@ copyright lines.
 | tomoshibi file | PHD2 source | Copyright holders |
 |---|---|---|
 | `crates/tomoshibi/src/star.rs` | `src/star.cpp`, `src/star.h` | Craig Stark; Bret McKee |
-| `crates/tomoshibi/src/stats.rs` | `src/guiding_stats.cpp` | Bruce Waddington |
+| `crates/tomoshibi/src/stats.rs` | `src/guiding_stats.cpp`, `src/guiding_stats.h` | Bruce Waddington |
 | `crates/tomoshibi/src/algorithm/identity.rs` | `src/guide_algorithm_identity.cpp` | Bret McKee; Craig Stark |
 | `crates/tomoshibi/src/algorithm/hysteresis.rs` | `src/guide_algorithm_hysteresis.cpp` | Bret McKee; Craig Stark |
 | `crates/tomoshibi/src/algorithm/resist_switch.rs` | `src/guide_algorithm_resistswitch.cpp` | Bret McKee; Craig Stark |
@@ -22,6 +22,8 @@ copyright lines.
 | `crates/tomoshibi/src/autofind.rs` | `src/star.cpp`, `src/image_math.cpp` | Craig Stark; Bret McKee |
 | `crates/tomoshibi/src/transform.rs` | `src/mount.cpp`, `src/mount.h`, `src/point.h`, `src/image_math.h` | Bret McKee; Craig Stark; openphdguiding.org |
 | `crates/tomoshibi/src/calibration.rs` | `src/scope.cpp`, `src/scope.h` | Craig Stark; Bret McKee |
+| `crates/tomoshibi/src/mount.rs` | `src/mount.cpp`, `src/scope.cpp` | Bret McKee; Craig Stark |
+| `crates/tomoshibi/src/guider.rs` | `src/guider.cpp`, `src/guider_multistar.cpp` | Craig Stark; Bret McKee; Bruce Waddington |
 
 PHD2's licence forbids using the names of its copyright holders or
 contributors to endorse or promote a product derived from it without
