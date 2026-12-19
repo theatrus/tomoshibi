@@ -1,10 +1,17 @@
 // Ported from PHD2 (https://github.com/OpenPHDGuiding/phd2),
 // src/guider.cpp (Guider::UpdateGuideState, SetState, SetLockPosition,
-// MoveLockPosition, UpdateCurrentDistance and CurrentError) and src/guider_multistar.cpp
-// (GuiderMultiStar: MassChecker, DistanceChecker, AutoSelect,
-// UpdateCurrentPosition and RefineOffset), at commit 9174a18.
+// MoveLockPosition, ShiftLockPosition, UpdateLockPosShiftCameraCoords,
+// UpdateCurrentDistance and CurrentError), src/point.h (ShiftPoint) and
+// src/guider_multistar.cpp (GuiderMultiStar: MassChecker,
+// DistanceChecker, AutoSelect, UpdateCurrentPosition and RefineOffset), at
+// commit 9174a18.
 //
 // guider.cpp:
+// Created by Bret McKee
+// Copyright (c) 2012 Bret McKee
+// All rights reserved.
+//
+// point.h:
 // Created by Bret McKee
 // Copyright (c) 2012 Bret McKee
 // All rights reserved.
@@ -39,10 +46,14 @@
 //!
 //! [`Guider::move_lock_position`] moves the lock position for a dither, and
 //! the following frames recenter quickly, as PHD2's fast recentering does.
-//! Settling is in the [`control`](crate::control) module. Lock position
-//! shift for comets is not here yet.
+//! Settling is in the [`control`](crate::control) module.
+//!
+//! [`Guider::set_lock_shift`] moves the lock position at a steady rate, to
+//! follow a comet or asteroid, and [`Guider::start_backlash_measurement`]
+//! runs PHD2's Dec backlash measurement in place of guide steps.
 
 use crate::autofind::{self, AutoFindError, AutoFindParams, Downsample, FoundStar, Saturation};
+use crate::backlash::{BacklashMeasurement, BacklashMeasurementResult, MeasurementFrame};
 use crate::calibration::{
     Action, CalibrationFailure, CalibrationResult, CalibrationSettings, Calibrator, Coordinates,
     DecGuideMode,
@@ -52,7 +63,7 @@ use crate::mount::{GuideMount, GuideStep, MoveKind};
 use crate::star::{self, DEFAULT_MAX_HFD, DEFAULT_MIN_HFD, DEFAULT_SEARCH_REGION, FindMode};
 use crate::star::{FindResult, Star};
 use crate::stats::DescriptiveStats;
-use crate::transform::{GuidePulse, Point, Pointing, PointingAdvisory};
+use crate::transform::{GuideParity, GuidePulse, Point, Pointing, PointingAdvisory};
 
 const MIN_SEARCH_REGION: i32 = 7;
 const MAX_SEARCH_REGION: i32 = 50;
@@ -182,6 +193,31 @@ pub enum GuiderEvent {
     /// The pointing adjustment found the image scale changed, so the
     /// calibration was dropped, and guiding cannot start. Recalibrate.
     CalibrationInvalid,
+    /// The shifting lock position left the frame, so lock shift was
+    /// turned off.
+    LockShiftLimitReached,
+    /// The backlash measurement ended, completed or not.
+    BacklashMeasured(Box<BacklashMeasurementResult>),
+}
+
+/// The units of a lock shift rate, as PHD2's graph units.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ShiftUnits {
+    /// Arc-seconds per hour. In mount coordinates these are taken for
+    /// ephemeris rates in RA and Dec.
+    Arcsec,
+    /// Pixels per hour.
+    Pixels,
+}
+
+/// A lock position shift, as PHD2's `LockPosShiftParams`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LockShift {
+    /// The rate per hour, on each axis.
+    pub rate: Point,
+    pub units: ShiftUnits,
+    /// Whether the rate is in RA and Dec rather than camera x and y.
+    pub mount_coords: bool,
 }
 
 /// What the guider made of a frame.
@@ -379,6 +415,20 @@ pub struct Guider {
     frame_size: Option<(usize, usize)>,
     recenter: Option<Recenter>,
     settling: bool,
+    // lock position shift, as PHD2's LockPosShiftParams and ShiftPoint
+    lock_shift: Option<LockShift>,
+    shift_enabled: bool,
+    /// The shift rate on the camera, pixels per second.
+    shift_rate: Option<Point>,
+    /// Where the shift began, and when.
+    shift_origin: Option<(Point, u64)>,
+    /// The multi-star setting to restore when lock shift ends.
+    user_multi_star: bool,
+    /// The latest frame time and pointing, which PHD2 reads from the clock
+    /// and the mount when it needs them.
+    last_time_ms: u64,
+    last_pointing: Pointing,
+    measurement: Option<BacklashMeasurement>,
 }
 
 /// PHD2's fast recentering after a dither, in mount coordinates.
@@ -432,6 +482,176 @@ impl Guider {
             frame_size: None,
             recenter: None,
             settling: false,
+            lock_shift: None,
+            shift_enabled: false,
+            shift_rate: None,
+            shift_origin: None,
+            user_multi_star: false,
+            last_time_ms: 0,
+            last_pointing: Pointing::default(),
+            measurement: None,
+        }
+    }
+
+    /// Sets the lock shift rate, as PHD2's `SetLockPosShiftRate`. `None`
+    /// clears it. Takes effect at once when calibrated or guiding.
+    pub fn set_lock_shift(&mut self, shift: Option<LockShift>, mount: &GuideMount) {
+        self.lock_shift = shift;
+        if matches!(self.state, GuiderState::Calibrated | GuiderState::Guiding) {
+            self.update_shift_camera_rate(mount);
+        }
+    }
+
+    pub fn lock_shift(&self) -> Option<LockShift> {
+        self.lock_shift
+    }
+
+    /// Turns lock shift on or off, as PHD2's `EnableLockPosShift`. Turning
+    /// it on turns multi-star guiding off until it is turned off again.
+    pub fn enable_lock_shift(&mut self, enable: bool) {
+        if enable != self.shift_enabled {
+            self.shift_enabled = enable;
+            if enable {
+                self.user_multi_star = self.settings.multi_star;
+                self.settings.multi_star = false;
+                self.begin_shift();
+            } else {
+                self.settings.multi_star = self.user_multi_star;
+            }
+        }
+    }
+
+    pub fn lock_shift_enabled(&self) -> bool {
+        self.shift_enabled
+    }
+
+    /// The lock shift rate on the camera, in pixels per second, once
+    /// guiding has worked it out.
+    pub fn lock_shift_camera_rate(&self) -> Option<Point> {
+        self.shift_rate
+    }
+
+    /// PHD2's `ShiftPoint::BeginShift`: the shift runs from the current
+    /// lock position. PHD2 reads the clock; the port takes the latest frame
+    /// time.
+    fn begin_shift(&mut self) {
+        self.shift_origin = self.lock.map(|l| (l, self.last_time_ms));
+    }
+
+    /// PHD2's `UpdateLockPosShiftCameraCoords`.
+    fn update_shift_camera_rate(&mut self, mount: &GuideMount) {
+        let Some(shift) = self.lock_shift else {
+            self.shift_rate = None;
+            return;
+        };
+        let mut rate = Point::new(0.0, 0.0);
+        if shift.mount_coords {
+            let mut radec = shift.rate;
+            if let Some(t) = mount.transform() {
+                if shift.units == ShiftUnits::Arcsec {
+                    // ephemeris rates: allow for the guide parity, if known
+                    let cal = t.calibration();
+                    if cal.ra_parity != GuideParity::Unknown
+                        || cal.dec_parity != GuideParity::Unknown
+                    {
+                        if cal.ra_parity == GuideParity::Odd {
+                            radec.x = -radec.x;
+                        }
+                        if cal.dec_parity == GuideParity::Odd {
+                            radec.y = -radec.y;
+                        }
+                    }
+                    // and for declination
+                    if let Some(dec) = self.last_pointing.declination {
+                        radec.x *= dec.cos();
+                    }
+                }
+                rate = t.mount_to_camera(radec);
+            }
+        } else {
+            rate = shift.rate;
+        }
+        if shift.units == ShiftUnits::Arcsec {
+            rate = Point::new(
+                rate.x / self.settings.pixel_scale,
+                rate.y / self.settings.pixel_scale,
+            );
+        }
+        // per hour to per second
+        self.shift_rate = Some(Point::new(rate.x / 3600.0, rate.y / 3600.0));
+        self.begin_shift();
+    }
+
+    /// PHD2's `ShiftLockPosition`: moves the lock position along the
+    /// shift. Returns false if it left the valid area.
+    fn shift_lock_position(&mut self) -> bool {
+        if let (Some(rate), Some((origin, t0)), Some(_)) =
+            (self.shift_rate, self.shift_origin, self.lock)
+        {
+            let dt = self.last_time_ms.saturating_sub(t0) as f64 / 1000.0;
+            // PHD2 moves the point itself, so this is no dither
+            self.lock = Some(Point::new(origin.x + rate.x * dt, origin.y + rate.y * dt));
+        }
+        self.lock.is_some_and(|p| self.is_valid_lock_position(p))
+    }
+
+    /// PHD2's `GuiderMultiStar::IsValidLockPosition`.
+    fn is_valid_lock_position(&self, p: Point) -> bool {
+        let Some((w, h)) = self.frame_size else {
+            return false;
+        };
+        let sr = f64::from(self.settings.search_region);
+        p.x >= 1.0 + sr && p.x + 1.0 + sr < w as f64 && p.y >= 1.0 + sr && p.y + 1.0 + sr < h as f64
+    }
+
+    /// Starts PHD2's Dec backlash measurement, as the Guiding Assistant
+    /// does: while it runs, guide steps give way to its pulses, and a
+    /// [`GuiderEvent::BacklashMeasured`] reports the end. Needs guiding
+    /// and a Dec calibration. `drift_per_min` is the Dec drift measured
+    /// beforehand, in pixels per minute.
+    pub fn start_backlash_measurement(
+        &mut self,
+        drift_per_min: f64,
+        mount: &mut GuideMount,
+    ) -> Result<(), BacklashMeasurementResult> {
+        let dec_rate = mount.transform().map(|t| t.y_rate());
+        let mut m = BacklashMeasurement::new(dec_rate, drift_per_min);
+        let position = self.current_position();
+        if !self.is_guiding() || m.is_done() || position.is_none() {
+            m.stop();
+            return Err(m.result());
+        }
+        // PHD2 turns guiding on, since the pulses must go out
+        mount.set_guiding_enabled(true);
+        let frame = self.measurement_frame(position.expect("checked"));
+        let transform = mount.transform().expect("calibrated").clone();
+        m.step(&frame, |p| transform.camera_to_mount(p));
+        self.measurement = Some(m);
+        Ok(())
+    }
+
+    /// Stops a backlash measurement, as PHD2's `StopMeasurement`.
+    pub fn stop_backlash_measurement(
+        &mut self,
+        mount: &mut GuideMount,
+    ) -> Option<BacklashMeasurementResult> {
+        let mut m = self.measurement.take()?;
+        m.stop();
+        mount.reset_backlash_state();
+        Some(m.result())
+    }
+
+    pub fn is_measuring_backlash(&self) -> bool {
+        self.measurement.is_some()
+    }
+
+    fn measurement_frame(&self, position: Point) -> MeasurementFrame {
+        MeasurementFrame {
+            position,
+            frame_size: self.frame_size.unwrap_or((0, 0)),
+            max_move_px: self.settings.search_region,
+            calibration_step_ms: self.calibration_settings.step_ms,
+            time_ms: self.last_time_ms,
         }
     }
 
@@ -659,6 +879,8 @@ impl Guider {
             mount.notify_guiding_dithered(p - old);
         }
         self.lock = Some(p);
+        // PHD2's ShiftPoint starts its shift over whenever it is set
+        self.begin_shift();
         if self.settings.multi_star {
             self.lock_position_moved = true;
             self.stabilizing = true;
@@ -818,9 +1040,16 @@ impl Guider {
         };
 
         self.frame_size = Some((frame.width(), frame.height()));
+        self.last_time_ms = ctx.time_ms;
+        self.last_pointing = ctx.pointing;
         if self.primary.is_none() {
             // no star selected; PHD2 just keeps looping
             return report;
+        }
+
+        if self.shift_enabled && self.is_guiding() && !self.shift_lock_position() {
+            report.events.push(GuiderEvent::LockShiftLimitReached);
+            self.enable_lock_shift(false);
         }
 
         let position = self.update_current_position(frame, ctx, mount, &mut report);
@@ -908,6 +1137,26 @@ impl Guider {
                     }
                     // the algorithms hear of the direct move
                     mount.notify_direct_move(mount_ofs);
+                } else if self.measurement.is_some() {
+                    // the backlash measurement's pulses in place of a
+                    // guide step
+                    let frame = self.measurement_frame(current);
+                    let m = self.measurement.as_mut().expect("checked");
+                    if let Some(t) = mount.transform().cloned() {
+                        if let Some(p) = m.step(&frame, |p| t.camera_to_mount(p)) {
+                            report.pulses.push(p);
+                        }
+                    } else {
+                        m.stop();
+                    }
+                    if m.is_done() {
+                        let result = m.result();
+                        self.measurement = None;
+                        mount.reset_backlash_state();
+                        report
+                            .events
+                            .push(GuiderEvent::BacklashMeasured(Box::new(result)));
+                    }
                 } else {
                     let camera = report.camera_offset.expect("offset when guiding");
                     if let Ok(Some(step)) =
@@ -919,8 +1168,20 @@ impl Guider {
                 }
             }
         }
+        self.end_measurement_unless_guiding(mount, &mut report);
         report.state = self.state;
         report
+    }
+
+    /// PHD2 ends the backlash measurement when guiding stops.
+    fn end_measurement_unless_guiding(&mut self, mount: &mut GuideMount, report: &mut FrameReport) {
+        if !self.is_guiding()
+            && let Some(result) = self.stop_backlash_measurement(mount)
+        {
+            report
+                .events
+                .push(GuiderEvent::BacklashMeasured(Box::new(result)));
+        }
     }
 
     /// PHD2's move to `STATE_GUIDING`: adjust the calibration for where the
@@ -947,6 +1208,8 @@ impl Guider {
         self.set_lock_position(current, Some(mount));
         self.state = GuiderState::Guiding;
         mount.notify_guiding_started();
+        // the camera angle is known now, so the shift rate can be worked out
+        self.update_shift_camera_rate(mount);
         report.events.push(GuiderEvent::GuidingStarted(advisories));
     }
 

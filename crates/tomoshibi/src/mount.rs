@@ -254,6 +254,12 @@ impl GuideMount {
         self.sync_max_dec();
     }
 
+    /// Forgets the last Dec direction for backlash compensation, as after
+    /// moves it did not see.
+    pub fn reset_backlash_state(&mut self) {
+        self.backlash.reset_state();
+    }
+
     /// PHD2's `SetCompValues` raises the longest Dec pulse to fit an active
     /// compensation pulse.
     fn sync_max_dec(&mut self) {

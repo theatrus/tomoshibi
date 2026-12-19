@@ -33,8 +33,8 @@ guided a real telescope.
 | Dither, and fast recentering after a dither | `guider.cpp`, `myframe.cpp` | Ported, tested end to end on synthetic frames |
 | Settling, and the guide and dither requests that wait for it | `phdcontrol.cpp` | Ported, tested end to end on synthetic frames |
 | Dec backlash compensation and its pulse adjustment | `backlash_comp.cpp` | Ported, unit tested and tested end to end |
-| Lock position shift for comets | `guider.cpp` | Not started |
-| Backlash measurement, from the Guiding Assistant | `backlash_comp.cpp` | Not started |
+| Lock position shift for comets | `guider.cpp`, `point.h` | Ported, tested end to end on synthetic frames |
+| Backlash measurement, from the Guiding Assistant | `backlash_comp.cpp` | Ported, unit tested and tested end to end |
 | Predictive PEC | `guide_algorithm_gaussian_process.cpp` | Not started |
 
 ## Checked against PHD2
@@ -148,6 +148,21 @@ The tests also cover:
 - a forced recalibration
 - backlash compensation turned off by a one-way Dec guide mode
 
+## Lock shift and backlash measurement on synthetic frames
+
+With lock shift on, the lock position moves at a set rate, in camera
+pixels or in RA and Dec arc-seconds an hour, to follow a comet; the mount
+follows it to within 0.6 px. A shift that leaves the frame turns itself
+off, as in PHD2.
+
+The backlash measurement clears Dec backlash going North, steps North for
+8 s, steps back South, and measures how long the South moves take to get
+going. On the synthetic mount with 4 px of Dec slack and no seeing, it
+reads 2.8 to 3.0 px over 10 seeds, against 2.875 px from PHD2's formula
+on an ideal axis: PHD2 counts a South step of 90% of the North step as
+moving, so it reads low by design and calls the result a seed for
+compensation. With 0.2 arc-seconds of seeing it reads 2.3 to 3.5 px.
+
 ## Crates
 
 - **`tomoshibi`**: the engine.
@@ -197,6 +212,8 @@ Where the port differs from PHD2, the code says so. So far:
 - Random dithers come from a seeded generator, so a run can be repeated.
 - PHD2's sticky lock position option, adaptive optics and second mount
   are not ported.
+- Lock shift and the backlash measurement take time from the frames,
+  where PHD2 reads the clock.
 
 ## Build and test
 
