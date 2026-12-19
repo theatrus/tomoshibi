@@ -23,6 +23,9 @@ guided a real telescope.
 | Z-filter and its filter design | `guide_algorithm_zfilter.cpp`, `zfilterfactory.cpp` | Ported, unit tested |
 | Running statistics and filters | `guiding_stats.cpp` | Ported, unit tested |
 | PHD2 guide log reader and replay | format of `guidinglog.cpp` | Written; not a port |
+| Calibration step calculator, new-profile wizard settings, calibration assistant (where to calibrate, setup check, grading) | `calstep_dialog.cpp`, `profile_wizard.cpp`, `calibration_assistant.cpp`, `scope.cpp` | Ported, unit tested; the assistant's slews come back as a plan |
+| Rig profiles and mount-type presets | none; original | Unit tested; serialisable with the `serde` feature |
+| Setup expert: calibrate, grade, measure, apply | none; original, built on the ported parts | Tested end to end on synthetic worm-gear, strain-wave and encoder mounts |
 | PHD2 guide log writer, with the settings summaries in its headers | `guidinglog.cpp`, and `GetSettingsSummary` in `myframe.cpp`, `camera.cpp`, `mount.cpp`, `scope.cpp`, `guider_multistar.cpp` and the algorithms | Ported; its logs read back and replay exactly, tested end to end on synthetic frames |
 | Synthetic guide frames | none; original | `tomoshibi-synth` |
 | The camera-to-mount transform, flips, and adjustment for declination, rotator and binning | `mount.cpp` | Ported, unit tested |
@@ -250,6 +253,38 @@ three decimal places put an offset exactly on a threshold, the minimum
 move or ResistSwitch's fast switch at three times it, as in PHD2's own
 logs; the tests allow that and nothing else.
 
+## The setup expert on synthetic mounts
+
+The setup expert runs, in one go, what PHD2 offers as separate tools: its
+calibration assistant's advice on where to calibrate, a fresh
+calibration graded the way that assistant grades it, then the Guiding
+Assistant's sampling and backlash measurement. It applies min-move and
+backlash compensation to the profile and the mount, brings the exposure
+into the recommended range, and keeps the rest (polar alignment, focus,
+a switch to Lowpass2) as advice. Each run goes into the profile's
+history.
+
+Over six seeds each, with a 516 mm guide scope and 3.75 um pixels
+(1.5"/px), 0.3 to 0.4 arc-seconds of seeing:
+
+| Mount | Calibration | Applied |
+|---|---|---|
+| Worm gear: 4" of periodic error over 480 s, 6" (4 px) of Dec slack | Good on all six | RA min-move 0.16 to 0.23 px, Dec 0.25 to 0.35 px; backlash compensation 550 to 770 ms |
+| Strain wave at 0.5x guide speed: 8" over 120 s, no slack | Poor on all six (orthogonality, rates); the run stops | Nothing |
+| The same at 0.9x | Acceptable on four, poor on two | RA min-move 0.17 px; no backlash compensation |
+| Encoders: 0.3" of periodic error | Good on all six | Lowpass2 min-move 0.30 to 0.45 px on both axes; exposure kept in PHD2's 4 to 8 s |
+
+The strain-wave result is the expert doing its job: periodic error that
+moves the star a twentieth of the guide speed bends the calibration's
+legs, and PHD2's grading catches it. A faster guide speed shrinks the
+share. Slack of 4 px reads as about 2.9 px by PHD2's backlash formula,
+which is why the compensation comes out under the 800 ms the slack takes
+at 5 px/s.
+
+The mount-type presets are tomoshibi's starting points, not PHD2's,
+except for encoders, where they follow PHD2's wizard and Guiding
+Assistant. The measurements replace them.
+
 ## Crates
 
 - **`tomoshibi`**: the engine.
@@ -294,6 +329,12 @@ These behaviours look odd but are PHD2's, and are kept:
   second in an axis's largest jump.
 - A guide log header in multi-star mode starts the line after the guider
   summary with a space.
+- The calibration assistant judges whether a rate ratio is acceptable by
+  its distance from 1, not from the cosine of the declination: the
+  expected ratio it compares with is a copy that is never set. It grades a
+  calibration with an unknown declination as poor.
+- The calibration assistant's suggested declination for a far-north or
+  far-south site is truncated to whole degrees.
 
 Where the port differs from PHD2, the code says so. So far:
 
@@ -345,6 +386,12 @@ Where the port differs from PHD2, the code says so. So far:
   PHD2 Log Viewer takes no notice of that line.
 - PHD2 writes a log header's altitude and azimuth from unset values when
   the site is unknown; the port writes them as unknown.
+- The calibration assistant slews the mount itself; the port returns the
+  slews as a plan for the caller. Its dialog, and the new-profile
+  wizard's camera connection and split of hardware and software binning,
+  are left to the caller; binning is taken as the combined value.
+- PHD2 keeps settings in its equipment profiles; the port has a
+  `RigProfile` the caller stores.
 - The log writer writes to whatever the caller gives it and takes the
   local time as text. Naming the file, appending to the day's log and
   deleting an empty one are the caller's; `LogSummary::read` and
@@ -354,6 +401,7 @@ Where the port differs from PHD2, the code says so. So far:
 
 ```sh
 cargo test --workspace
+cargo test --workspace --features tomoshibi/serde
 cargo clippy --workspace --all-targets -- -D warnings
 ```
 

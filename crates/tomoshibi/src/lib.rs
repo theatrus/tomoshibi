@@ -33,6 +33,12 @@
 //!   through the algorithms, to check the port against PHD2's output.
 //! - [`log_writer::GuideLogWriter`], PHD2's guide log writer, whose logs
 //!   PHD2 Log Viewer and [`guide_log`] read.
+//! - [`setup`], PHD2's calibration step calculator, new-profile settings
+//!   and calibration assistant.
+//! - [`profile::RigProfile`], a rig's settings in one place, with
+//!   starting points for kinds of mount.
+//! - [`expert::SetupExpert`], which calibrates, grades the calibration,
+//!   runs the Guiding Assistant and applies what it measures.
 //! - [`stats`], the running statistics and filters the Lowpass
 //!   algorithms, the multi-star guider and the Guiding Assistant use.
 //!
@@ -48,11 +54,14 @@ pub mod calibration;
 pub mod control;
 pub mod direction;
 pub mod dither;
+pub mod expert;
 pub mod frame;
 pub mod guide_log;
 pub mod guider;
 pub mod log_writer;
 pub mod mount;
+pub mod profile;
+pub mod setup;
 pub mod star;
 pub mod stats;
 pub mod transform;

@@ -58,6 +58,7 @@ const BL_MIN_CLEARING_DISTANCE: f64 = 3.0;
 
 /// How Dec is guided.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum DecGuideMode {
     /// Not at all. Dec is not calibrated.
     None,

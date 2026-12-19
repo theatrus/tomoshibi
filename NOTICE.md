@@ -28,6 +28,7 @@ copyright lines.
 | `crates/tomoshibi/src/dither.rs` | `src/myframe.cpp` | Craig Stark; Bret McKee |
 | `crates/tomoshibi/src/control.rs` | `src/phdcontrol.cpp`, `src/phdcontrol.h` | Andy Galasso |
 | `crates/tomoshibi/src/assistant.rs` | `src/guiding_assistant.cpp`, `src/guiding_assistant.h`, `src/guide_algorithm.cpp`, `src/myframe.h`, `src/camera.cpp` | Andy Galasso; Bruce Waddington; Craig Stark; Bret McKee |
+| `crates/tomoshibi/src/setup.rs` | `src/calstep_dialog.cpp`, `src/profile_wizard.cpp`, `src/scope.cpp`, `src/advanced_dialog.cpp`, `src/calibration_assistant.cpp` | Bruce Waddington; Craig Stark |
 | `crates/tomoshibi/src/log_writer.rs` | `src/guidinglog.cpp`, `src/guidinglog.h`, `src/myframe.cpp`, `src/guider_multistar.cpp`, `src/camera.cpp`, `src/mount.cpp`, `src/mount.h`, `src/scope.cpp`, `src/image_math.h` | Bret McKee; Craig Stark; Bruce Waddington; openphdguiding.org |
 | `crates/tomoshibi/src/algorithm/gaussian_process/mod.rs` | `src/guide_algorithm_gaussian_process.cpp` | Max Planck Society |
 
@@ -47,8 +48,9 @@ contributors to endorse or promote a product derived from it without
 written permission. tomoshibi states its origin and claims no endorsement.
 It is not PHD2, and the PHD2 developers do not support it.
 
-`crates/tomoshibi/src/direction.rs` and `crates/tomoshibi/src/guide_log.rs`
-are original work. `guide_log.rs` reads the file
+`crates/tomoshibi/src/direction.rs`, `crates/tomoshibi/src/guide_log.rs`,
+`crates/tomoshibi/src/profile.rs` and `crates/tomoshibi/src/expert.rs`
+are original work; the last two build on the ported files. `guide_log.rs` reads the file
 format that PHD2's `src/guidinglog.cpp` writes.
 
 `crates/tomoshibi/tests/data/phd2/` holds guide logs and data copied
