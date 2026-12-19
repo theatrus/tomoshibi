@@ -36,8 +36,19 @@ driver = "regain"
 # sdk = 'C:\Users\you\AppData\Local\NINA\Plugins\3.0.0\Regain\ASICamera2.dll'
 # simulate = true         # regain's simulated camera, opening no hardware
 
-# Until mount drivers come, the stub mount accepts pulses and moves nothing:
-# the guider loops, finds stars and takes darks, but cannot calibrate.
+# Or the camera PHD2 would use. On Windows, an ASCOM driver by ProgID
+# (`tomoshibi-phd2 --choose camera` opens the ASCOM Chooser and prints this
+# line); anywhere, an Alpaca camera (`tomoshibi-phd2 --discover` lists them):
+# camera = { driver = "ascom", prog_id = "ASCOM.ASICamera2.Camera", gain = 120 }
+# camera = { driver = "alpaca", address = "127.0.0.1:11111", device = 0 }
+
+# The mount guide pulses go to. On Windows, an ASCOM telescope driver
+# (`tomoshibi-phd2 --choose telescope`), shared with NINA as PHD2 shares it;
+# anywhere, an Alpaca telescope, such as a regain-alpaca mount slot:
+# mount = { driver = "ascom", prog_id = "ASCOM.DeviceHub.Telescope" }
+# mount = { driver = "alpaca", address = "127.0.0.1:11111", device = 0 }
+# The stub accepts pulses and moves nothing: the guider loops, finds stars
+# and takes darks, but cannot calibrate.
 [profile.mount]
 driver = "stub"
 

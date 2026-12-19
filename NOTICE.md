@@ -35,6 +35,8 @@ copyright lines.
 | `crates/tomoshibi/src/pipeline.rs` | `src/camera.cpp`, `src/cam_zwo.cpp`, `src/worker_thread.cpp` | Craig Stark; Robin Glover; Andy Galasso; Bret McKee |
 | `crates/tomoshibi/src/log_writer.rs` | `src/guidinglog.cpp`, `src/guidinglog.h`, `src/myframe.cpp`, `src/guider_multistar.cpp`, `src/camera.cpp`, `src/mount.cpp`, `src/mount.h`, `src/scope.cpp`, `src/image_math.h` | Bret McKee; Craig Stark; Bruce Waddington; openphdguiding.org |
 | `crates/tomoshibi/src/saved_calibration.rs` | `src/mount.cpp`, `src/myframe.cpp`, `src/guider.cpp` | Bret McKee; Craig Stark |
+| `crates/tomoshibi-ascom/src/camera.rs` | `src/cam_ascom.cpp` | Craig Stark; Andy Galasso |
+| `crates/tomoshibi-ascom/src/mount.rs` | `src/scope_ascom.cpp` | Craig Stark; Bret McKee |
 | `crates/tomoshibi-runtime/src/session.rs` | `src/myframe.cpp`, `src/myframe_events.cpp`, `src/camera.cpp`, `src/guider.cpp` | Craig Stark; Bret McKee |
 | `crates/tomoshibi-server/src/lib.rs`, `events.rs`, `methods.rs` | `src/event_server.cpp` | Andy Galasso |
 | `crates/tomoshibi/src/algorithm/gaussian_process/mod.rs` | `src/guide_algorithm_gaussian_process.cpp` | Max Planck Society |

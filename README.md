@@ -37,7 +37,7 @@ guided a real telescope.
 | Saving and restoring the calibration, with the guide speed and pixel size checks | `mount.cpp`, `myframe.cpp`, `guider.cpp` | Ported; serialisable with the `serde` feature; tested end to end, including across a meridian flip |
 | The frame loop, commands and events, camera timeouts and reconnects, failed and refused pulses, dark and defect map runs | `myframe.cpp`, `myframe_events.cpp`, `camera.cpp`, `guider.cpp` | `tomoshibi-runtime`; the fault handling is ported, the loop around it original; whole sessions tested on a synthetic rig |
 | The event server: JSON-RPC methods and events over TCP | `event_server.cpp` | `tomoshibi-server`; ported, tested over TCP against a synthetic session |
-| A guider program NINA starts in place of PHD2: regain cameras, a stub mount, saved profiles | none; original | `tomoshibi-phd2`; tested as NINA drives PHD2, on the synthetic rig and regain's simulated camera; not yet with real NINA or a real camera |
+| A guider program NINA starts in place of PHD2: regain, ASCOM and Alpaca cameras; ASCOM and Alpaca mounts; saved profiles | `cam_ascom.cpp`, `scope_ascom.cpp` for the ASCOM devices | `tomoshibi-phd2`, `tomoshibi-ascom`; tested as NINA drives PHD2 on the synthetic rig and regain's simulated camera, and against the ASCOM simulators and OmniSimulator; not yet with real NINA or real equipment |
 | Synthetic guide frames | none; original | `tomoshibi-synth` |
 | The camera-to-mount transform, flips, and adjustment for declination, rotator and binning | `mount.cpp` | Ported, unit tested |
 | Calibration and its sanity checks | `scope.cpp` | Ported, tested end to end on synthetic frames |
@@ -390,12 +390,52 @@ to port 4400 (4400 + N - 1 for instance N), connects the equipment, and
 guides, dithers, pauses and stops it as it does PHD2. Shutting the guider
 down from NINA ends the program.
 
-There are no mount drivers yet, so the mount is a stub that accepts guide
-pulses and moves nothing: with a real camera the guider loops, chooses a
-star and takes darks, but calibration fails, because the star never moves.
-For the whole of guiding, a profile with a synthetic camera and mount
-(the default when there is no configuration file) guides a simulated
-drifting mount in real time.
+### ASCOM and Alpaca equipment
+
+To replace PHD2 without changing equipment, use the drivers PHD2 used.
+On Windows a profile can name an ASCOM camera and an ASCOM telescope by
+ProgID; `tomoshibi-phd2 --choose camera` (or `telescope`) opens the ASCOM
+Chooser and prints the configuration line. On any platform a profile can
+name Alpaca devices by address and device number; `tomoshibi-phd2
+--discover` lists the Alpaca cameras and telescopes on the network,
+including regain-alpaca's mount slots.
+
+```toml
+camera = { driver = "ascom", prog_id = "ASCOM.ASICamera2.Camera", gain = 120 }
+mount = { driver = "ascom", prog_id = "ASCOM.DeviceHub.Telescope" }
+# or
+camera = { driver = "alpaca", address = "127.0.0.1:11111", device = 0 }
+mount = { driver = "alpaca", address = "127.0.0.1:11111", device = 0 }
+```
+
+They behave as PHD2's ASCOM camera and mount do (`tomoshibi-ascom`,
+ported from `cam_ascom.cpp` and `scope_ascom.cpp`):
+
+- Each COM driver runs on its own single-threaded apartment thread that
+  pumps messages, as ASCOM drivers expect. A call that hangs for a minute
+  is given up, so a stuck driver cannot stall the guider.
+- The camera takes full frames at binning 1, waits out the exposure, then
+  polls `ImageReady` every 20 ms. A frame that has not come
+  `exposure + timeout` after starting disconnects the camera, as in PHD2.
+  Alpaca images come as ImageBytes, or as JSON from servers without it.
+- A pulse is refused while the mount slews. It waits up to a second for a
+  running pulse, then sends `PulseGuide` and waits for its whole length and
+  for `IsPulseGuiding` to clear. Declination, right ascension, pier side
+  and guide rates are read for calibration, as PHD2 reads them.
+- NINA and the guider share the mount. A COM local server counts its
+  clients, so disconnecting releases only the guider's connection. An
+  Alpaca telescope is left connected, because many Alpaca servers would
+  disconnect every client.
+
+These have been run against the ASCOM Platform's camera and telescope
+simulators over COM, and against ASCOM's OmniSimulator over Alpaca, found
+by discovery. They have not been run with real cameras or mounts.
+
+With the stub mount, which accepts guide pulses and moves nothing, a real
+camera loops, chooses a star and takes darks, but calibration fails,
+because the star never moves. For the whole of guiding, a profile with a
+synthetic camera and mount (the default when there is no configuration
+file) guides a simulated drifting mount in real time.
 
 The program keeps each profile, with its calibration, as JSON in its state
 folder, saved whenever the calibration changes and on exit, and restores
@@ -420,6 +460,8 @@ worker. It has not been run under NINA itself, nor with a real camera.
 - **`tomoshibi-server`**: the PHD2-compatible event server.
 - **`tomoshibi-regain`**: regain cameras as guide cameras, and the
   `regain-device` worker built from the same regain commit.
+- **`tomoshibi-ascom`**: ASCOM cameras and telescopes, through COM on
+  Windows and Alpaca everywhere, with Alpaca discovery.
 - **`tomoshibi-phd2`**: the guider program for NINA and other PHD2
   clients.
 

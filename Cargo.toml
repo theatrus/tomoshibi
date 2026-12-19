@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/tomoshibi", "crates/tomoshibi-synth", "crates/tomoshibi-runtime", "crates/tomoshibi-server", "crates/tomoshibi-regain", "crates/tomoshibi-phd2"]
+members = ["crates/tomoshibi", "crates/tomoshibi-synth", "crates/tomoshibi-runtime", "crates/tomoshibi-server", "crates/tomoshibi-regain", "crates/tomoshibi-phd2", "crates/tomoshibi-ascom"]
 
 [workspace.package]
 version = "0.1.0"

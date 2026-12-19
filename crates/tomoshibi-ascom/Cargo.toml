@@ -1,0 +1,29 @@
+[package]
+name = "tomoshibi-ascom"
+description = "ASCOM and Alpaca cameras and mounts for tomoshibi: COM drivers on Windows, Alpaca everywhere."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+tomoshibi = { path = "../tomoshibi" }
+tomoshibi-runtime = { path = "../tomoshibi-runtime" }
+ureq = { version = "3", default-features = false }
+serde_json = "1"
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_System_Com",
+    "Win32_System_Ole",
+    "Win32_System_Variant",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+# COM calls are unsafe; only src/com.rs may use unsafe code.
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }

@@ -79,6 +79,15 @@ pub enum CameraConfig {
         #[serde(default)]
         simulate: bool,
     },
+    /// An ASCOM camera driver by ProgID, as PHD2 uses it (Windows).
+    Ascom { prog_id: String, gain: Option<i32> },
+    /// An Alpaca camera: `HOST:PORT` and its device number.
+    Alpaca {
+        address: String,
+        #[serde(default)]
+        device: u32,
+        gain: Option<i32>,
+    },
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
@@ -89,6 +98,14 @@ pub enum MountConfig {
     Stub,
     /// The synthetic mount under the synthetic camera.
     Synthetic,
+    /// An ASCOM telescope driver by ProgID, as PHD2 uses it (Windows).
+    Ascom { prog_id: String },
+    /// An Alpaca telescope: `HOST:PORT` and its device number.
+    Alpaca {
+        address: String,
+        #[serde(default)]
+        device: u32,
+    },
 }
 
 impl Config {
@@ -98,6 +115,15 @@ impl Config {
             if p.mount == MountConfig::Synthetic && p.camera != CameraConfig::Synthetic {
                 return Err(format!(
                     "profile {:?}: the synthetic mount moves only the synthetic camera's stars",
+                    p.name
+                ));
+            }
+            if !cfg!(windows)
+                && (matches!(p.camera, CameraConfig::Ascom { .. })
+                    || matches!(p.mount, MountConfig::Ascom { .. }))
+            {
+                return Err(format!(
+                    "profile {:?}: ASCOM drivers need Windows; use driver = \"alpaca\"",
                     p.name
                 ));
             }
@@ -253,6 +279,55 @@ mod tests {
     }
 
     #[test]
+    fn ascom_and_alpaca_equipment() {
+        let text = r#"
+            [[profile]]
+            name = "ASCOM"
+            camera = { driver = "ascom", prog_id = "ASCOM.Simulator.Camera", gain = 100 }
+            mount = { driver = "ascom", prog_id = "ASCOM.Simulator.Telescope" }
+
+            [[profile]]
+            name = "Alpaca"
+            instance = 2
+            camera = { driver = "alpaca", address = "192.168.1.5:11111" }
+            mount = { driver = "alpaca", address = "192.168.1.5:11111", device = 1 }
+        "#;
+        let parsed = Config::parse(text);
+        if !cfg!(windows) {
+            assert!(parsed.unwrap_err().contains("need Windows"));
+            return;
+        }
+        let c = parsed.unwrap();
+        assert_eq!(
+            c.profile_for(1).camera,
+            CameraConfig::Ascom {
+                prog_id: "ASCOM.Simulator.Camera".into(),
+                gain: Some(100)
+            }
+        );
+        assert_eq!(
+            c.profile_for(2).mount,
+            MountConfig::Alpaca {
+                address: "192.168.1.5:11111".into(),
+                device: 1
+            }
+        );
+        assert_eq!(
+            c.profile_for(2).camera,
+            CameraConfig::Alpaca {
+                address: "192.168.1.5:11111".into(),
+                device: 0,
+                gain: None
+            }
+        );
+        let bad = "[[profile]]\nname = \"x\"\ncamera = { driver = \"synthetic\" }\nmount = { driver = \"alpaca\", address = \"h:1\" }\n";
+        assert!(
+            Config::parse(bad).is_ok(),
+            "a real mount under synthetic stars is allowed"
+        );
+    }
+
+    #[test]
     fn the_file_overrides_the_saved_profile() {
         let c = Config::parse(EXAMPLE).unwrap();
         let p = c.profile_for(1).apply(None);
@@ -289,8 +364,12 @@ mod tests {
                 "unknown mount class",
             ),
             (
-                "[[profile]]\nname = \"a\"\ncamera = { driver = \"ascom\" }\n",
+                "[[profile]]\nname = \"a\"\ncamera = { driver = \"indi\" }\n",
                 "unknown variant",
+            ),
+            (
+                "[[profile]]\nname = \"a\"\ncamera = { driver = \"alpaca\" }\n",
+                "missing field `address`",
             ),
             ("prolife = 1\n", "unknown field"),
         ] {

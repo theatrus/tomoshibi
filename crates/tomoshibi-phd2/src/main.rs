@@ -41,10 +41,14 @@ const USAGE: &str = "\
 tomoshibi-phd2: a PHD2-compatible guider
 
 Usage: tomoshibi-phd2 [-i=N] [--config PATH] [--list-cameras]
+       tomoshibi-phd2 --discover | --choose camera|telescope
 
   -i=N, -i N, --instanceNumber=N   PHD2 instance; serves port 4400 + N - 1
   --config PATH                    the configuration file
   --list-cameras                   lists the cameras regain can see, and exits
+  --discover                       lists Alpaca devices on the network, and exits
+  --choose camera|telescope        opens the ASCOM Chooser (Windows) and prints
+                                   the configuration line for the driver picked
   --version, --help
 
 Without --config the file is tomoshibi-phd2.toml beside the program, or
@@ -56,6 +60,8 @@ struct Args {
     instance: u32,
     config: Option<PathBuf>,
     list_cameras: bool,
+    discover: bool,
+    choose: Option<String>,
     help: bool,
     version: bool,
     ignored: Vec<String>,
@@ -93,6 +99,14 @@ impl Args {
                 out.config = Some(args.next().ok_or("--config needs a path")?.into());
             } else if a == "--list-cameras" {
                 out.list_cameras = true;
+            } else if a == "--discover" {
+                out.discover = true;
+            } else if a == "--choose" {
+                let kind = args.next().unwrap_or_default().to_ascii_lowercase();
+                if !matches!(kind.as_str(), "camera" | "telescope") {
+                    return Err("--choose needs camera or telescope".into());
+                }
+                out.choose = Some(kind);
             } else if a == "--help" || a == "-h" {
                 out.help = true;
             } else if a == "--version" {
@@ -190,8 +204,58 @@ fn regain_settings(camera: &CameraConfig) -> RegainSettings {
             s.simulate = *simulate;
             s
         }
-        CameraConfig::Synthetic => RegainSettings::new(default_dir()),
+        _ => RegainSettings::new(default_dir()),
     }
+}
+
+fn ascom_camera(camera: &CameraConfig) -> Result<Option<Box<dyn GuideCamera>>, String> {
+    use tomoshibi_ascom::{AscomCamera, CameraOptions, alpaca::AlpacaBackend};
+    Ok(match camera {
+        CameraConfig::Alpaca {
+            address,
+            device,
+            gain,
+        } => {
+            let backend = AlpacaBackend::new(address, "camera", *device)
+                .map_err(|e| format!("Alpaca camera: {e}"))?;
+            Some(Box::new(AscomCamera::new(
+                backend,
+                CameraOptions { gain: *gain },
+            )))
+        }
+        #[cfg(windows)]
+        CameraConfig::Ascom { prog_id, gain } => {
+            let backend = tomoshibi_ascom::com::ComBackend::new(prog_id)
+                .map_err(|e| format!("ASCOM camera: {e}"))?;
+            Some(Box::new(AscomCamera::new(
+                backend,
+                CameraOptions { gain: *gain },
+            )))
+        }
+        #[cfg(not(windows))]
+        CameraConfig::Ascom { .. } => return Err("ASCOM drivers need Windows".into()),
+        _ => None,
+    })
+}
+
+fn ascom_mount(mount: &MountConfig) -> Result<Option<Box<dyn GuideOutput>>, String> {
+    use tomoshibi_ascom::{AscomMount, alpaca::AlpacaBackend};
+    Ok(match mount {
+        MountConfig::Alpaca { address, device } => {
+            let backend = AlpacaBackend::new(address, "telescope", *device)
+                .map_err(|e| format!("Alpaca mount: {e}"))?;
+            Some(Box::new(AscomMount::new(backend)))
+        }
+        #[cfg(windows)]
+        MountConfig::Ascom { prog_id } => {
+            let backend = tomoshibi_ascom::com::ComBackend::new(prog_id)
+                .map_err(|e| format!("ASCOM mount: {e}"))?;
+            Some(Box::new(AscomMount::new(backend)))
+        }
+        #[cfg(not(windows))]
+        MountConfig::Ascom { .. } => return Err("ASCOM drivers need Windows".into()),
+        _ => None,
+    })
 }
 
 /// A synthetic sky: a mount with drift, periodic error and seeing, in real
@@ -218,6 +282,9 @@ fn devices(p: &ProfileConfig, log: &Arc<Log>) -> Result<Devices, String> {
     let rig = (p.camera == CameraConfig::Synthetic).then(synthetic_rig);
     let camera: Box<dyn GuideCamera> = match (&p.camera, &rig) {
         (CameraConfig::Synthetic, Some(rig)) => Box::new(rig.camera()),
+        (camera @ (CameraConfig::Ascom { .. } | CameraConfig::Alpaca { .. }), _) => {
+            ascom_camera(camera)?.expect("an ASCOM or Alpaca camera")
+        }
         (camera, _) => {
             let log = Arc::clone(log);
             let diagnostics = Arc::new(move |level: &str, event: &str, message: &str| {
@@ -233,7 +300,10 @@ fn devices(p: &ProfileConfig, log: &Arc<Log>) -> Result<Devices, String> {
     };
     let output: Box<dyn GuideOutput> = match (&p.mount, &rig) {
         (MountConfig::Synthetic, Some(rig)) => Box::new(rig.output()),
-        _ => Box::new(StubOutput::new()),
+        (mount, _) => match ascom_mount(mount)? {
+            Some(m) => m,
+            None => Box::new(StubOutput::new()),
+        },
     };
     Ok((camera, output))
 }
@@ -320,6 +390,33 @@ fn watch(events: Receiver<EventRecord>, handle: Handle, path: PathBuf, log: Arc<
 fn run(args: Args) -> Result<(), String> {
     let (config, source) = load_config(args.config.as_deref())?;
     let profile_config = config.profile_for(args.instance);
+
+    if args.discover {
+        let found = tomoshibi_ascom::alpaca::discover(std::time::Duration::from_secs(2))
+            .map_err(|e| format!("Alpaca discovery failed: {e}"))?;
+        if found.is_empty() {
+            println!("no Alpaca server answered");
+        }
+        for d in found {
+            let kind = d.device_type.to_ascii_lowercase();
+            if matches!(kind.as_str(), "camera" | "telescope") {
+                let table = if kind == "camera" { "camera" } else { "mount" };
+                println!(
+                    "{}: {table} = {{ driver = \"alpaca\", address = \"{}\", device = {} }}",
+                    d.name, d.address, d.number
+                );
+            } else {
+                println!(
+                    "{} ({} {} at {})",
+                    d.name, d.device_type, d.number, d.address
+                );
+            }
+        }
+        return Ok(());
+    }
+    if let Some(kind) = &args.choose {
+        return choose(kind);
+    }
 
     if args.list_cameras {
         let found = list_cameras(&regain_settings(&profile_config.camera))
@@ -469,6 +566,30 @@ fn run(args: Args) -> Result<(), String> {
     let _ = watcher.join();
     log.info("stopped");
     Ok(())
+}
+
+#[cfg(windows)]
+fn choose(kind: &str) -> Result<(), String> {
+    let device_type = if kind == "camera" {
+        "Camera"
+    } else {
+        "Telescope"
+    };
+    match tomoshibi_ascom::com::choose(device_type, "")
+        .map_err(|e| format!("the ASCOM Chooser failed: {e}"))?
+    {
+        Some(id) => {
+            let table = if kind == "camera" { "camera" } else { "mount" };
+            println!("{table} = {{ driver = \"ascom\", prog_id = \"{id}\" }}");
+        }
+        None => println!("nothing chosen"),
+    }
+    Ok(())
+}
+
+#[cfg(not(windows))]
+fn choose(_kind: &str) -> Result<(), String> {
+    Err("the ASCOM Chooser needs Windows; use --discover for Alpaca devices".into())
 }
 
 fn main() -> ExitCode {

@@ -16,6 +16,7 @@ tomoshibi-synth = { path = "../tomoshibi-synth" }
 tomoshibi-runtime = { path = "../tomoshibi-runtime" }
 tomoshibi-server = { path = "../tomoshibi-server" }
 tomoshibi-regain = { path = "../tomoshibi-regain", default-features = false }
+tomoshibi-ascom = { path = "../tomoshibi-ascom" }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 toml = "0.9"
