@@ -1,0 +1,13 @@
+[package]
+name = "tomoshibi"
+description = "A telescope autoguiding engine: guide frames in, mount pulses out. Ported from PHD2."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dev-dependencies]
+tomoshibi-synth = { path = "../tomoshibi-synth" }
+
+[lints]
+workspace = true
