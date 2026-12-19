@@ -21,7 +21,7 @@ guided a real telescope.
 | Automatic star choice, single and multi-star | `star.cpp`, `image_math.cpp` | Ported, tested on synthetic frames |
 | Identity, Hysteresis, ResistSwitch, Lowpass, Lowpass2 | `guide_algorithm_*.cpp` | Ported; Hysteresis and ResistSwitch checked against real PHD2 logs |
 | Z-filter and its filter design | `guide_algorithm_zfilter.cpp`, `zfilterfactory.cpp` | Ported, unit tested |
-| Running statistics for the Lowpass algorithms | `guiding_stats.cpp` | Ported in part |
+| Running statistics and filters | `guiding_stats.cpp` | Ported, unit tested |
 | PHD2 guide log reader and replay | format of `guidinglog.cpp` | Written; not a port |
 | Synthetic guide frames | none; original | `tomoshibi-synth` |
 | The camera-to-mount transform, flips, and adjustment for declination, rotator and binning | `mount.cpp` | Ported, unit tested |
@@ -36,6 +36,7 @@ guided a real telescope.
 | Lock position shift for comets | `guider.cpp`, `point.h` | Ported, tested end to end on synthetic frames |
 | Backlash measurement, from the Guiding Assistant | `backlash_comp.cpp` | Ported, unit tested and tested end to end |
 | Predictive PEC, the Gaussian-process guide algorithm | `guide_algorithm_gaussian_process.cpp`, `contributions/MPI_IS_gaussian_process/` | Ported; passes PHD2's own tests, and tested end to end on synthetic frames |
+| Guiding Assistant: measurements and recommendations | `guiding_assistant.cpp` | Ported, unit tested and tested end to end; its dialog and saved history are left to the caller |
 
 ## Checked against PHD2
 
@@ -195,6 +196,37 @@ kept, and guiding settles in 5 frames and returns to 0.11 to 0.14 px.
 With 0.8 arc-seconds of seeing the gain is smaller: 0.30 to 0.35 px
 against 0.35 to 0.39 px, and even on one seed of five.
 
+## Guiding Assistant on synthetic frames
+
+The Guiding Assistant turns the guide output off and lets the star wander.
+On the synthetic mount it sampled 150 s with 0.05 arc-seconds a second of
+Dec drift (2 px a minute at 1.5"/px), 0.5 arc-seconds of seeing, RA drift
+and 4 arc-seconds of periodic error, at declination 20, over 6 seeds:
+
+| | Mount | Measured |
+|---|---|---|
+| Dec drift | 2.0 px/min | 2.06 to 2.17 px/min |
+| Polar alignment error | 12.2' | 12.6' to 13.2' |
+| High-pass RMS, RA and Dec | 0.33 px of seeing | 0.12 to 0.19 px |
+
+Without the RA drift and periodic error, Dec drift reads 1.97 to 2.08
+px/min; a little RA motion finds its way into Dec through the
+calibration. PHD2's 1 s high-pass filter keeps about 0.4 of white noise at
+a 2 s cadence, which is what the RMS shows.
+
+Min-move comes from the spread of Dec about its fitted line. On three
+seeds it is 0.55 to 0.60 px, 1.65 times the seeing rounded up, as PHD2
+intends. On the other three, PHD2's spread reads 0.51 to 0.54 px against
+a true 0.33 to 0.39 px (see the kept behaviours below), the recommendation
+passes PHD2's 1.25" limit, and PHD2 falls back to its default for the
+image scale, 0.25 px. With 1 arc-second of seeing every seed falls back,
+as PHD2 does: 1.65 times 0.67 px is 1.65".
+
+Run on with 4 px of Dec slack, the assistant's backlash measurement reads
+2.89 px, against 2.875 px from PHD2's formula, or 576 ms, and the
+assistant recommends 570 ms of compensation, which it can set on the
+mount.
+
 ## Crates
 
 - **`tomoshibi`**: the engine.
@@ -229,6 +261,14 @@ These behaviours look odd but are PHD2's, and are kept:
 - Predictive PEC chooses the data to fit around a time that leaves out
   the gear time a dither added, though the data and the prediction
   include it.
+- The Guiding Assistant's spread of Dec about its fitted line keeps a
+  running mean that moves by each change over the whole count, so it
+  starts at the first residual and stays near it. A first frame well off
+  the line can lift the spread by half and send the min-move
+  recommendation to PHD2's default.
+- The Guiding Assistant times its Dec drift fit in whole seconds.
+- PHD2's statistics never count the change from the first entry to the
+  second in an axis's largest jump.
 
 Where the port differs from PHD2, the code says so. So far:
 
@@ -266,6 +306,16 @@ Where the port differs from PHD2, the code says so. So far:
   model and makes no correction.
 - Predictive PEC needs the RA guide speed to turn a dither into gear time.
   Without a calibration the port takes a dither as no shift.
+- The Guiding Assistant takes time from the samples. Its search for the
+  calmest two minutes of a long run can loop forever in PHD2 when the data
+  has a gap of more than about half a minute; the port moves the window on
+  by one entry instead.
+- The Guiding Assistant's display, its saved history of past runs, and
+  the buttons that apply min-move or switch Dec to Lowpass2 are left to the
+  caller; its backlash compensation can be applied.
+- PHD2 turns subframes off for the assistant's backlash measurement and
+  changes the variable delay; capture is the caller's, so the port leaves
+  both to it.
 
 ## Build and test
 

@@ -23,19 +23,23 @@
 //!   [`backlash::BacklashMeasurement`], the Guiding Assistant's
 //!   measurement of it.
 //! - Lock position shift for comets, in [`guider::Guider`].
+//! - [`assistant::GuidingAssistant`], PHD2's Guiding Assistant: drift,
+//!   seeing, polar alignment error and backlash, and the settings it
+//!   recommends from them.
 //! - [`dither::Ditherer`], PHD2's random and spiral dithers.
 //! - [`control::Controller`], PHD2's guide and dither requests, which wait
 //!   for guiding to settle.
 //! - [`guide_log`], a reader for PHD2 guide logs that replays them
 //!   through the algorithms, to check the port against PHD2's output.
-//! - [`stats`], the running statistics the Lowpass algorithms and the
-//!   multi-star guider use.
+//! - [`stats`], the running statistics and filters the Lowpass
+//!   algorithms, the multi-star guider and the Guiding Assistant use.
 //!
 //! The port reproduces PHD2's behaviour before it improves on it. Where it
 //! differs, the item's documentation says so. See `NOTICE.md` for the
 //! source of each file.
 
 pub mod algorithm;
+pub mod assistant;
 pub mod autofind;
 pub mod backlash;
 pub mod calibration;

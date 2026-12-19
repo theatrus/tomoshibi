@@ -27,6 +27,7 @@ copyright lines.
 | `crates/tomoshibi/src/backlash.rs` | `src/backlash_comp.cpp`, `src/backlash_comp.h` | Bruce Waddington; Andy Galasso |
 | `crates/tomoshibi/src/dither.rs` | `src/myframe.cpp` | Craig Stark; Bret McKee |
 | `crates/tomoshibi/src/control.rs` | `src/phdcontrol.cpp`, `src/phdcontrol.h` | Andy Galasso |
+| `crates/tomoshibi/src/assistant.rs` | `src/guiding_assistant.cpp`, `src/guiding_assistant.h`, `src/guide_algorithm.cpp`, `src/myframe.h`, `src/camera.cpp` | Andy Galasso; Bruce Waddington; Craig Stark; Bret McKee |
 | `crates/tomoshibi/src/algorithm/gaussian_process/mod.rs` | `src/guide_algorithm_gaussian_process.cpp` | Max Planck Society |
 
 PHD2's Gaussian-process code in `contributions/MPI_IS_gaussian_process/`
