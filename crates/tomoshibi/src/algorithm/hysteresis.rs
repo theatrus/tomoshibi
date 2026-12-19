@@ -93,6 +93,8 @@ impl Hysteresis {
     /// The share of the blended error to correct, from 0 to 2. A value
     /// outside that range is refused and the default 0.7 is used.
     pub fn set_aggression(&mut self, aggression: f64) -> bool {
+        // PHD2 forgets the last move here, and in no other setter
+        self.last_move = 0.0;
         if !(0.0..=MAX_AGGRESSION).contains(&aggression) {
             self.aggression = DEFAULT_AGGRESSION;
             false
@@ -141,6 +143,20 @@ impl GuideAlgorithm for Hysteresis {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn setting_aggression_forgets_the_last_move() {
+        let mut a = Hysteresis::new(0.2, 0.1, 0.7);
+        a.result(1.0);
+        a.set_aggression(0.8);
+        // no share of the earlier move: 0.9 * 1.0 * 0.8
+        assert!((a.result(1.0) - 0.72).abs() < 1e-12);
+
+        // the other setters keep it
+        a.set_hysteresis(0.1);
+        a.set_min_move(0.2);
+        assert!((a.result(1.0) - (0.9 + 0.1 * 0.72) * 0.8).abs() < 1e-12);
+    }
 
     fn close(a: f64, b: f64) -> bool {
         (a - b).abs() < 1e-12

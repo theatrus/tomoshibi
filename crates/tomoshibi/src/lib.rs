@@ -7,8 +7,11 @@
 //! What is here so far:
 //!
 //! - [`star::find`], PHD2's guide star measurement.
-//! - [`algorithm`], the Identity, Hysteresis, ResistSwitch, Lowpass and
-//!   Lowpass2 guide algorithms.
+//! - [`autofind::auto_find`], PHD2's automatic guide star choice.
+//! - [`algorithm`], the Identity, Hysteresis, ResistSwitch, Lowpass,
+//!   Lowpass2 and Z-filter guide algorithms.
+//! - [`guide_log`], a reader for PHD2 guide logs that replays them
+//!   through the algorithms, to check the port against PHD2's output.
 //! - [`stats::WindowedAxisStats`], the running statistics the Lowpass
 //!   algorithms use.
 //!
@@ -17,7 +20,9 @@
 //! source of each file.
 
 pub mod algorithm;
+pub mod autofind;
 pub mod frame;
+pub mod guide_log;
 pub mod star;
 pub mod stats;
 

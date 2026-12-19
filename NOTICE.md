@@ -17,10 +17,21 @@ copyright lines.
 | `crates/tomoshibi/src/algorithm/resist_switch.rs` | `src/guide_algorithm_resistswitch.cpp` | Bret McKee; Craig Stark |
 | `crates/tomoshibi/src/algorithm/lowpass.rs` | `src/guide_algorithm_lowpass.cpp` | Bret McKee; Craig Stark |
 | `crates/tomoshibi/src/algorithm/lowpass2.rs` | `src/guide_algorithm_lowpass2.cpp` | Bret McKee; Craig Stark |
+| `crates/tomoshibi/src/algorithm/zfilter.rs` | `src/guide_algorithm_zfilter.cpp` | Ken Self |
+| `crates/tomoshibi/src/algorithm/zfilter_design.rs` | `src/zfilterfactory.cpp`, `src/zfilterfactory.h` (after mkfilter by A.J. Fisher) | Ken Self |
+| `crates/tomoshibi/src/autofind.rs` | `src/star.cpp`, `src/image_math.cpp` | Craig Stark; Bret McKee |
 
 PHD2's licence forbids using the names of its copyright holders or
 contributors to endorse or promote a product derived from it without
 written permission. tomoshibi states its origin and claims no endorsement.
 It is not PHD2, and the PHD2 developers do not support it.
+
+`crates/tomoshibi/src/guide_log.rs` is original work. It reads the file
+format that PHD2's `src/guidinglog.cpp` writes.
+
+`crates/tomoshibi/tests/data/phd2/` holds two guide logs copied unchanged
+from PHD2's `contributions/MPI_IS_gaussian_process/tests/gaussian_process/`.
+Their licence, from that folder's README (copyright Max Planck Society), is
+in `LICENSES/PHD2-MPI-IS-GP.txt`.
 
 `crates/tomoshibi-synth` is original work and contains no PHD2 code.

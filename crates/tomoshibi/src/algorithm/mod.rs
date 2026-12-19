@@ -16,12 +16,15 @@ mod identity;
 mod lowpass;
 mod lowpass2;
 mod resist_switch;
+mod zfilter;
+pub mod zfilter_design;
 
 pub use hysteresis::Hysteresis;
 pub use identity::Identity;
 pub use lowpass::Lowpass;
 pub use lowpass2::Lowpass2;
 pub use resist_switch::ResistSwitch;
+pub use zfilter::ZFilter;
 
 /// One axis's guide algorithm.
 pub trait GuideAlgorithm {
